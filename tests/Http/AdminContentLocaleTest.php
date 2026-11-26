@@ -100,6 +100,10 @@ final class AdminContentLocaleTest extends TestCase
             {
             }
 
+            public function release(): void
+            {
+            }
+
             public function get(string $key, mixed $default = null): mixed
             {
                 return $this->data[$key] ?? $default;

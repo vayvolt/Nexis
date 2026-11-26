@@ -9,7 +9,9 @@
 
     var statusUrl = root.getAttribute('data-status-url') || '';
     var runUrl = root.getAttribute('data-run-url') || '';
-    var aboutUrl = root.getAttribute('data-about-url') || '';
+    var pageUrl = root.getAttribute('data-page-url')
+      || root.getAttribute('data-about-url')
+      || '';
     var csrf = root.getAttribute('data-csrf') || '';
     if (!statusUrl) {
       return;
@@ -56,7 +58,7 @@
         } else if (step.state === 'active') {
           mark.textContent = '…';
         } else {
-          mark.textContent = '·';
+          mark.textContent = '-';
         }
         var label = document.createElement('span');
         label.className = 'cms-upgrade__label';
@@ -98,10 +100,10 @@
         finished = true;
         root.classList.toggle('is-done', progress.status === 'done');
         root.classList.toggle('is-failed', progress.status === 'failed');
-        if (progress.status === 'done' && aboutUrl) {
+        if (progress.status === 'done' && pageUrl) {
           window.setTimeout(function () {
             var msg = progress.doneMessage || '';
-            window.location.href = aboutUrl + (msg !== '' ? ('?upgraded=' + encodeURIComponent(msg)) : '');
+            window.location.href = pageUrl + (msg !== '' ? ('?upgraded=' + encodeURIComponent(msg)) : '');
           }, 1200);
         }
       }
@@ -111,15 +113,16 @@
       if (runRequested || finished || !runUrl || !csrf || !progress) {
         return;
       }
-      // CLI already working.
-      if (progress.status === 'running' && progress.spawned) {
+      // CLI already working — keep polling, never steal the job.
+      if (progress.status === 'running') {
         return;
       }
       if (progress.status !== 'queued') {
         return;
       }
-      // Give detached worker a short head start; then run in this request as fallback.
-      var waitMs = progress.spawned ? 2500 : 1200;
+      // Detached worker needs a long head start (PHP CLI bootstrap on XAMPP).
+      // Only fall back to in-request run when spawn failed or CLI never claimed.
+      var waitMs = progress.spawned ? 20000 : 1500;
       if (Date.now() - started < waitMs) {
         return;
       }
@@ -142,13 +145,22 @@
           });
         })
         .then(function (data) {
-          if (data.progress) {
+          // Prefer live poll paints; only apply if this response finished the job
+          // and polls have not already marked finished.
+          if (!finished && data.progress) {
             applyProgress(data.progress);
           }
         })
         .catch(function () {
           runRequested = false;
         });
+    }
+
+    function pollDelay(progress) {
+      if (progress && progress.status === 'running') {
+        return 500;
+      }
+      return 1000;
     }
 
     function poll() {
@@ -173,7 +185,7 @@
             maybeRunFallback(progress);
           }
           if (!finished) {
-            window.setTimeout(poll, 1000);
+            window.setTimeout(poll, pollDelay(progress));
           }
         })
         .catch(function () {

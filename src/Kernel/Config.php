@@ -57,6 +57,22 @@ final class Config
             'api' => [
                 'cors_origins' => self::env('API_CORS_ORIGINS', ''),
             ],
+            'cache' => [
+                // file (PDO + storage/cache/pages) or redis (falls back to file when unavailable).
+                'driver' => strtolower(self::env('CACHE_DRIVER', 'file')),
+                'ttl' => self::intEnv('CACHE_TTL', 3600, 1),
+            ],
+            'queue' => [
+                // database (jobs table) or redis (falls back to database when unavailable).
+                'driver' => strtolower(self::env('QUEUE_DRIVER', 'database')),
+            ],
+            'redis' => [
+                'host' => self::env('REDIS_HOST', '127.0.0.1'),
+                'port' => self::intEnv('REDIS_PORT', 6379, 1),
+                'password' => self::env('REDIS_PASSWORD', ''),
+                'db' => self::intEnv('REDIS_DB', 0, 0),
+                'prefix' => self::env('REDIS_PREFIX', 'nexis:'),
+            ],
             'cron' => [
                 // Empty = web cron.php disabled. CLI bin/cron.php ignores this.
                 'secret' => self::env('CRON_SECRET', ''),

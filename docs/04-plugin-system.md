@@ -105,6 +105,7 @@ Der Kernel schreibt die Grants am Ende des Plugin-Boots via `syncPermissions()` 
 | `PageRendering` / `BlockRendering` | vor Dokument- bzw. Block-Render (Props/Context anreicherbar) |
 | `PagePublished` | nach Snapshot-Commit |
 | `PageUnpublished` | nach Zurücknehmen der Veröffentlichung |
+| `PageDeleted` | nach dem Verschieben einer Seite (Übersetzungsgruppe) in den Papierkorb |
 | `MediaUploaded` | nach erfolgreichem Upload (`MediaLibrary::store`) |
 | `PluginToggled` | Aktivieren / Deaktivieren (`plugin.enabled` / `plugin.disabled`) |
 | `UserAuthenticated` | erfolgreicher Login (inkl. 2FA) |
@@ -216,7 +217,7 @@ Im **öffentlichen Git-Repo** (Soft Launch) sind u. a. geliefert:
 
 | Plugin | Rolle |
 |---|---|
-| `nexis/forms` | Formular-Builder (Felder + Bedingungen), Kontaktblock, Submissions, Mail-Notify |
+| `nexis/forms` | Formular-Builder (Felder + Bedingungen), Kontaktblock, Submissions, Mail-Notify, Honeypot + optional Cloudflare Turnstile |
 | `nexis/redirects` | Redirects + 404-Protokoll |
 | `nexis/consent` | Consent-Banner, Google Consent Mode |
 | `nexis/blog` | Beiträge (`type=post`), Archiv, Listen-Block |

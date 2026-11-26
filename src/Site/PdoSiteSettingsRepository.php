@@ -46,6 +46,67 @@ final class PdoSiteSettingsRepository
         if (!is_array($row)) {
             return $default;
         }
+
+        return $this->decodeRow($row, $default);
+    }
+
+    /**
+     * Load several settings in one query.
+     *
+     * @param list<string> $keys
+     * @return array<string, mixed> missing keys are omitted
+     */
+    public function getMany(SiteId $siteId, array $keys): array
+    {
+        $unique = [];
+        foreach ($keys as $key) {
+            $key = trim((string) $key);
+            if ($key !== '') {
+                $unique[$key] = $key;
+            }
+        }
+        if ($unique === []) {
+            return [];
+        }
+
+        $values = array_values($unique);
+        $placeholders = [];
+        $params = ['site_id' => $siteId->value];
+        foreach ($values as $i => $key) {
+            $param = 'k' . $i;
+            $placeholders[] = ':' . $param;
+            $params[$param] = $key;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT `key`, value, encrypted FROM site_settings
+             WHERE site_id = :site_id AND `key` IN (' . implode(', ', $placeholders) . ')',
+        );
+        $stmt->execute($params);
+
+        $out = [];
+        while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $key = (string) ($row['key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            $decoded = $this->decodeRow($row, null);
+            if ($decoded !== null || array_key_exists('value', $row)) {
+                $out[$key] = $decoded;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function decodeRow(array $row, mixed $default): mixed
+    {
         $raw = $row['value'] ?? null;
         if (!is_string($raw) || $raw === '') {
             return $default;

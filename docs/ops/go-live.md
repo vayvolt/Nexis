@@ -1,6 +1,6 @@
-# Go-Live-Checkliste (Nexis 0.4.x)
+# Go-Live-Checkliste (Nexis 0.9.x)
 
-Vor dem öffentlichen Betrieb abhaken. Details: [Sicherheit und Betrieb](../06-sicherheit-und-betrieb.md), [nginx](nginx.conf.example), [Queue](queue.md), [Restore](restore.md).
+Vor dem öffentlichen Betrieb abhaken. Details: [Sicherheit und Betrieb](../06-sicherheit-und-betrieb.md), [nginx](nginx.conf.example), [Queue](queue.md), [Restore](restore.md). API-Vertrag: [07 API](../07-api-und-schnittstellen.md) (Freeze bis 1.0).
 
 ## Umgebung
 
@@ -44,11 +44,10 @@ Vor dem öffentlichen Betrieb abhaken. Details: [Sicherheit und Betrieb](../06-s
 - [ ] Optional: A11y-Kurzcheck ([accessibility.md](accessibility.md)); Theme-Kontrast unter Admin → Theme → Farben
 - [ ] Bei UGC/US-Hosting: Notice-/Takedown-Kontakt und Prozess ([notice-takedown.md](notice-takedown.md))
 
-## Scope 0.4
+## Scope 0.9 (Stabilisierung)
 
-- HTML-Admin-CMS mit Themes (Atelier, Editorial, Nord, …) und First-Party-Plugins
-- Admin-/Public-GUI-i18n (de/en); Listen mit Übersetzungsgruppen; Menüs mit Locale-Tabs
-- REST-API / API-Tokens: lesend + schreibend (Public + Admin), Tokens unter `/admin/api-tokens` (siehe [07 API](../07-api-und-schnittstellen.md)); CORS über `API_CORS_ORIGINS`
-- Backups unter `/admin/backups` (Planer, Download, Restore in der UI); CLI-Restore weiter verfügbar
-- Rollen-Matrix unter `/admin/roles`; Formular-Builder in `nexis/forms`
-- Plugin-/Theme-Marktplatz (freie Pakete); Bezahlplugins: nicht Bestandteil
+- HTML-Admin-CMS mit Themes (Atelier, Editorial, Nord, …) und First-Party-Plugins (`compatibleCore` `^0.9`)
+- Admin-/Public-GUI-i18n (de/en); Content-Sync, SSO/OIDC, Passkeys, Einladungen, Papierkorb, Menü-Editor
+- REST-API `/api/v1` **eingefroren** bis 1.0 (siehe [07 API](../07-api-und-schnittstellen.md)); Tokens unter `/admin/api-tokens`; CORS über `API_CORS_ORIGINS`
+- Medien: Raster + PDF + **sanitisierte SVG**; Backups/Restore rein PHP/PDO; CMS-Update-Banner
+- Rollen-Matrix unter `/admin/roles`; Plugin-/Theme-Marktplatz (freie Pakete); Bezahlplugins: nicht Bestandteil

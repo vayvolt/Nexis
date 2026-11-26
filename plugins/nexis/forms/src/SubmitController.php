@@ -9,8 +9,10 @@ use Nexis\Http\RequestInput;
 use Nexis\Http\RequestSecurity;
 use Nexis\Http\ResponseFactory;
 use Nexis\I18n\PublicUi;
+use Nexis\Site\SiteId;
 use Nexis\Site\SiteRepository;
 use Nexis\Support\Uuid;
+use Nexis\Webhook\WebhookDispatcher;
 use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -27,6 +29,9 @@ final class SubmitController
         private RequestSecurity $security,
         private PublicUi $ui,
         private FormDefinitionStore $forms,
+        private WebhookDispatcher $webhooks,
+        private FormSpamProtection $spam,
+        private TurnstileVerifier $turnstile,
     ) {
     }
 
@@ -49,6 +54,26 @@ final class SubmitController
         }
         $definition = $this->forms->find($site->id, $formRef !== '' ? $formRef : FormDefinition::CONTACT_SLUG)
             ?? FormDefinition::defaultContact($site->id->value);
+
+        if ($this->spam->honeypotEnabled($site->id)) {
+            foreach ($this->spam->honeypotFields($site->id) as $hp) {
+                if (trim(RequestInput::string($request, $hp)) !== '') {
+                    // Silent success so bots do not learn the trap.
+                    return $this->fakeSuccess($request, $locale);
+                }
+            }
+        }
+        if ($this->spam->turnstileEnabled($site->id)) {
+            $token = trim(RequestInput::string($request, 'cf-turnstile-response'));
+            $ok = $this->turnstile->verify(
+                $this->spam->turnstileSecretKey($site->id),
+                $token,
+                $this->security->clientIp($request),
+            );
+            if (!$ok) {
+                return $this->responses->html($this->ui->get($locale, 'public.forms.captcha_failed'), 422);
+            }
+        }
 
         $values = [];
         foreach ($definition->fields as $field) {
@@ -139,19 +164,64 @@ final class SubmitController
         }
 
         $this->mail->notifySubmission($site->id, $id, $name !== '' ? $name : '—', $email, $message, $locale);
+        try {
+            $this->webhooks->dispatch('form.submitted', $site->id, [
+                'event' => 'form.submitted',
+                'site_id' => $site->id->value,
+                'submission_id' => $id,
+                'form_id' => $formId,
+                'form_slug' => $definition->slug,
+                'locale' => $locale,
+                'name' => $name,
+                'email' => $email,
+                'fields' => $stored,
+            ]);
+        } catch (Throwable) {
+            // A webhook problem must not fail a stored submission.
+        }
 
+        return $this->successResponse($request, $locale, $site->id, $idemKey, $requestHash);
+    }
+
+    private function fakeSuccess(ServerRequestInterface $request, string $locale): ResponseInterface
+    {
         $referer = $this->security->sameSiteReferer($request);
         if ($referer !== null) {
             $location = $referer . (str_contains($referer, '?') ? '&' : '?') . 'form=ok';
-            $payload = ['type' => 'redirect', 'location' => $location];
-            $this->idempotency->remember($site->id, $idemKey, $requestHash, 302, $payload);
+
+            return $this->responses->redirect($location);
+        }
+
+        return $this->responses->html($this->ui->get($locale, 'public.forms.thanks'), 200);
+    }
+
+    private function successResponse(
+        ServerRequestInterface $request,
+        string $locale,
+        SiteId $siteId,
+        ?string $idemKey,
+        string $requestHash,
+    ): ResponseInterface {
+        $referer = $this->security->sameSiteReferer($request);
+        if ($referer !== null) {
+            $location = $referer . (str_contains($referer, '?') ? '&' : '?') . 'form=ok';
+            if ($idemKey !== null && $idemKey !== '') {
+                $this->idempotency->remember($siteId, $idemKey, $requestHash, 302, [
+                    'type' => 'redirect',
+                    'location' => $location,
+                ]);
+            }
 
             return $this->responses->redirect($location);
         }
 
         $body = $this->ui->get($locale, 'public.forms.thanks');
-        $payload = ['type' => 'html', 'body' => $body];
-        $this->idempotency->remember($site->id, $idemKey, $requestHash, 200, $payload);
+        if ($idemKey !== null && $idemKey !== '') {
+            $this->idempotency->remember($siteId, $idemKey, $requestHash, 200, [
+                'type' => 'html',
+                'body' => $body,
+            ]);
+        }
 
         return $this->responses->html($body, 200);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nexis\Tests\Queue;
 
+use Nexis\Queue\DatabaseJobQueueStore;
 use Nexis\Queue\JobQueue;
 use Nexis\Support\SystemClock;
 use PDO;
@@ -35,7 +36,7 @@ final class JobQueueFailTest extends TestCase
             )',
         );
 
-        $queue = new JobQueue($pdo, new SystemClock());
+        $queue = new JobQueue(new DatabaseJobQueueStore($pdo, new SystemClock()));
         $queue->push('mail', ['type' => 'test', 'to' => 'a@b.test']);
         $jobs = $queue->reserve('mail', 1);
         self::assertCount(1, $jobs);
@@ -77,7 +78,7 @@ final class JobQueueFailTest extends TestCase
             )',
         );
 
-        $queue = new JobQueue($pdo, new SystemClock());
+        $queue = new JobQueue(new DatabaseJobQueueStore($pdo, new SystemClock()));
         $queue->push('mail', ['type' => 'a']);
         $queue->push('mail', ['type' => 'b']);
         $queue->push('default', ['type' => 'c']);

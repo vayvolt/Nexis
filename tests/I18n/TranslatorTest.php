@@ -21,6 +21,7 @@ final class TranslatorTest extends TestCase
         ], JSON_THROW_ON_ERROR));
 
         try {
+            Translator::resetSupportedUiLocalesForTests();
             $de = new Translator($dir, 'de');
             self::assertSame('Hallo Ada', $de->get('admin.hello', ['name' => 'Ada']));
 
@@ -28,10 +29,23 @@ final class TranslatorTest extends TestCase
             self::assertSame('Hello Ada', $en->get('admin.hello', ['name' => 'Ada']));
             self::assertSame('missing', $en->get('admin.missing', default: 'missing'));
             self::assertSame('en', Translator::normalizeUiLocale('en-US'));
+            // Without discovery, only the default de/en pair is known.
             self::assertSame('de', Translator::normalizeUiLocale('fr'));
+
+            file_put_contents($dir . DIRECTORY_SEPARATOR . 'fr.json', json_encode([
+                'admin.hello' => 'Bonjour :name',
+            ], JSON_THROW_ON_ERROR));
+            Translator::discoverUiLocales($dir);
+            self::assertSame(['de', 'en', 'fr'], Translator::supportedUiLocales());
+            self::assertSame('fr', Translator::normalizeUiLocale('fr'));
+            self::assertSame('fr', Translator::normalizeUiLocale('fr-FR'));
+            self::assertSame('de', Translator::normalizeUiLocale('it'));
+            self::assertSame('Bonjour Ada', $de->withLocale('fr')->get('admin.hello', ['name' => 'Ada']));
         } finally {
+            Translator::resetSupportedUiLocalesForTests();
             @unlink($dir . DIRECTORY_SEPARATOR . 'de.json');
             @unlink($dir . DIRECTORY_SEPARATOR . 'en.json');
+            @unlink($dir . DIRECTORY_SEPARATOR . 'fr.json');
             @rmdir($dir);
         }
     }

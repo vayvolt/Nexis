@@ -71,6 +71,33 @@ final class RedirectsServiceProvider implements PluginServiceProvider
             '/admin/redirects/not-found/clear',
             static fn ($request) => $container->get(RedirectsAdminController::class)->clearNotFound($request),
         ));
+        $api = '/api/v1/admin/ext/nexis/redirects';
+        $kernel->registerRoute(new Route(
+            'GET',
+            $api,
+            static fn ($request) => $container->get(RedirectsAdminApiController::class)->index($request),
+        ));
+        $kernel->registerRoute(new Route(
+            'POST',
+            $api,
+            static fn ($request) => $container->get(RedirectsAdminApiController::class)->create($request),
+        ));
+        // Static `export` must be registered before `{id}`.
+        $kernel->registerRoute(new Route(
+            'GET',
+            $api . '/export',
+            static fn ($request) => $container->get(RedirectsAdminApiController::class)->export($request),
+        ));
+        $kernel->registerRoute(new Route(
+            'PATCH',
+            $api . '/{id}',
+            static fn ($request) => $container->get(RedirectsAdminApiController::class)->update($request),
+        ));
+        $kernel->registerRoute(new Route(
+            'DELETE',
+            $api . '/{id}',
+            static fn ($request) => $container->get(RedirectsAdminApiController::class)->delete($request),
+        ));
         $kernel->registerAdminNavSection('redirects', [
             'paths' => ['/admin/redirects'],
         ]);

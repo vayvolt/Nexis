@@ -11,6 +11,12 @@ interface PageRepository
 {
     public function findById(PageId $id): ?Page;
 
+    /**
+     * @param list<PageId|string> $ids
+     * @return array<string, Page> keyed by page id value
+     */
+    public function findByIds(array $ids): array;
+
     public function findByPath(SiteId $siteId, string $locale, string $path): ?Page;
 
     /**

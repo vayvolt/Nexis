@@ -26,7 +26,13 @@ use RuntimeException;
  *   startedAt: ?string,
  *   finishedAt: ?string,
  *   siteId: string,
- *   cms: array{latest: string, phpRequirement?: string, downloadUrl: string, updateAvailable?: bool},
+ *   cms: array{
+ *     latest: string,
+ *     phpRequirement?: string,
+ *     downloadUrl?: string,
+ *     localZipPath?: string,
+ *     updateAvailable?: bool
+ *   },
  *   spawned: bool
  * }
  */
@@ -58,7 +64,13 @@ final class CmsUpgradeProgress
     }
 
     /**
-     * @param array{latest: string, phpRequirement?: string, downloadUrl: string, updateAvailable?: bool} $cms
+     * @param array{
+     *   latest: string,
+     *   phpRequirement?: string,
+     *   downloadUrl?: string,
+     *   localZipPath?: string,
+     *   updateAvailable?: bool
+     * } $cms
      * @return Progress
      */
     public function queue(array $cms, SiteId $siteId): array

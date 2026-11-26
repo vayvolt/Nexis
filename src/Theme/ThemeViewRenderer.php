@@ -16,6 +16,12 @@ use Twig\TwigFunction;
 
 final class ThemeViewRenderer
 {
+    /** @var array<string, Environment> */
+    private array $twigByDir = [];
+
+    /** @var array<string, mixed>|null */
+    private ?array $slotContext = null;
+
     public function __construct(
         private ContainerInterface $container,
     ) {
@@ -110,16 +116,59 @@ final class ThemeViewRenderer
     private function coreHeadAssets(array $context): string
     {
         $basePath = (string) ($context['basePath'] ?? '');
-        $base = htmlspecialchars($basePath, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $icon = htmlspecialchars(Nexis::brandUrl($basePath, Nexis::BRAND_ICON), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        return '<link rel="icon" type="image/svg+xml" href="' . $icon . '">' . "\n"
-            . '<link rel="stylesheet" href="' . $base . '/assets/core/faq.css">' . "\n"
-            . '<link rel="stylesheet" href="' . $base . '/assets/core/location.css">' . "\n"
-            . '<link rel="stylesheet" href="' . $base . '/assets/core/content-blocks.css">' . "\n"
-            . '<script src="' . $base . '/assets/core/locale-menu.js" defer></script>' . "\n"
-            . '<script src="' . $base . '/assets/core/location-map.js" defer></script>' . "\n"
+        $html = '<link rel="icon" type="image/svg+xml" href="' . $icon . '">' . "\n"
+            . '<link rel="stylesheet" href="' . $this->coreAssetHref($basePath, 'core/faq.css') . '">' . "\n"
+            . '<link rel="stylesheet" href="' . $this->coreAssetHref($basePath, 'core/location.css') . '">' . "\n"
+            . '<link rel="stylesheet" href="' . $this->coreAssetHref($basePath, 'core/content-blocks.css') . '">' . "\n";
+
+        if ($this->motionAssetsNeeded($context)) {
+            $html .= '<link rel="stylesheet" href="' . $this->coreAssetHref($basePath, 'core/theme-motion.css') . '">' . "\n"
+                . '<script src="' . $this->coreAssetHref($basePath, 'core/theme-motion.js') . '" defer></script>' . "\n";
+        }
+
+        $html .= '<script src="' . $this->coreAssetHref($basePath, 'core/locale-menu.js') . '" defer></script>' . "\n"
+            . '<script src="' . $this->coreAssetHref($basePath, 'core/location-map.js') . '" defer></script>' . "\n"
             . (string) ($context['jsonLdScript'] ?? '');
+
+        return $html;
+    }
+
+    /**
+     * Skip motion CSS/JS when every Admin → Effekte flag is off.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function motionAssetsNeeded(array $context): bool
+    {
+        $layout = $context['layout'] ?? null;
+        if (!is_array($layout)) {
+            return true;
+        }
+        $motion = $layout['motion'] ?? null;
+        if (!is_array($motion)) {
+            return true;
+        }
+        foreach ($motion as $enabled) {
+            if ($enabled === true) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Public core asset URL with mtime fingerprint for long-lived browser caches. */
+    private function coreAssetHref(string $basePath, string $relative): string
+    {
+        $relative = ltrim(str_replace('\\', '/', $relative), '/');
+        $absolute = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR
+            . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+        $version = is_file($absolute) ? (string) filemtime($absolute) : '0';
+        $url = rtrim($basePath, '/') . '/assets/' . $relative . '?v=' . rawurlencode($version);
+
+        return htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     private function plugins(): ?PluginKernel
@@ -142,16 +191,37 @@ final class ThemeViewRenderer
     {
         $dir = dirname($file);
         $name = basename($file);
+        $this->slotContext = $data;
+        try {
+            return $this->twigForDir($dir)->render($name, $data);
+        } finally {
+            $this->slotContext = null;
+        }
+    }
+
+    private function twigForDir(string $dir): Environment
+    {
+        if (isset($this->twigByDir[$dir])) {
+            return $this->twigByDir[$dir];
+        }
+
+        $cacheDir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR
+            . 'cache' . DIRECTORY_SEPARATOR . 'twig';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+
         $loader = new FilesystemLoader($dir);
         $twig = new Environment($loader, [
-            'cache' => false,
+            'cache' => is_dir($cacheDir) ? $cacheDir : false,
+            'auto_reload' => true,
             'autoescape' => 'html',
             'strict_variables' => false,
         ]);
         $twig->addFunction(new TwigFunction(
             'slot',
-            function (string $slotName) use ($data): string {
-                return $this->renderSlot($slotName, $data);
+            function (string $slotName): string {
+                return $this->renderSlot($slotName, $this->slotContext ?? []);
             },
             ['is_safe' => ['html']],
         ));
@@ -161,6 +231,6 @@ final class ThemeViewRenderer
             }
         }
 
-        return $twig->render($name, $data);
+        return $this->twigByDir[$dir] = $twig;
     }
 }

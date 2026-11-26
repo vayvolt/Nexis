@@ -1,6 +1,8 @@
 # 07 API und Schnittstellen
 
 > **Status:** REST-API und API-Tokens sind vollständig: Lesen (Public + Admin), Token-Verwaltung unter `/admin/api-tokens` und **Schreiben** (Website, Seiten, Übersetzungen, Builder-Dokument mit `If-Match`, Publish/Unpublish/Revert, Medien-Upload, Plugin-Status, Theme-Tokens, Block-Registry). CORS für Browser-Clients ist über `API_CORS_ORIGINS` konfigurierbar (leer = aus).
+>
+> **API-Freeze (0.9):** Pfade, Envelope (`data` / `error` / `requestId`), Fehler-`code`-Strings und Auth (Session + Bearer `nx_…`) unter `/api/v1` gelten als **stabil bis 1.0**. Breaking Changes nur mit neuem Pfad-Prefix (`/api/v2`) oder SemVer-Major. Additive Felder in `data`/`meta` und neue Endpunkte sind erlaubt; Umbenennungen und Pflichtfeld-Änderungen nicht.
 
 ### Im MVP enthalten
 
@@ -12,6 +14,7 @@
 | `GET /api/v1/public/pages?locale=&type=` | implementiert |
 | `GET /api/v1/public/pages/by-path?path=&locale=` | implementiert |
 | `GET /api/v1/public/pages/{id}` | implementiert |
+| `GET /api/v1/public/menus?handle=&locale=` | implementiert |
 | `GET /api/v1/admin/site` | implementiert |
 | `GET /api/v1/admin/search?q=&limit=` | implementiert |
 | `GET /api/v1/admin/pages?locale=&type=` | implementiert |
@@ -27,6 +30,12 @@
 | `POST /api/v1/admin/media` (multipart Upload) | implementiert |
 | `POST /api/v1/admin/pages/{id}/translations` (idempotent), `GET .../alternates` | implementiert |
 | `POST /api/v1/admin/pages/{id}/revert` | implementiert |
+| `GET /api/v1/admin/pages/{id}/revisions` | implementiert |
+| `parentId` in Page-PATCH / Serializer | implementiert |
+| `POST /api/v1/admin/pages/{id}/submit-review`, `.../reject-review`, `.../schedule`, `.../schedule-unpublish` | implementiert |
+| `DELETE /api/v1/admin/pages/{id}`, Papierkorb: `GET /pages/trash`, `POST /pages/{id}/restore`, `.../purge`, `POST /pages/trash/empty` | implementiert |
+| `GET`/`PATCH`/`DELETE /api/v1/admin/media/{id}`, Ordner: `GET`/`POST /media/folders`, `DELETE /media/folders/{id}` | implementiert |
+| `GET`/`PUT /api/v1/admin/menus` | implementiert |
 | `GET /api/v1/admin/plugins`, `POST /api/v1/admin/plugins/{vendor}/{name}/enable` bzw. `/disable` | implementiert |
 | `GET` + `PATCH /api/v1/admin/theme/tokens` | implementiert |
 | `GET /api/v1/admin/blocks` | implementiert |
@@ -54,7 +63,7 @@
 }
 ```
 
-HTTP-Status bleibt semantisch (`400`, `401`, `403`, `404`, `409`, `422`, `428`, `429`, `500`). `code` ist stabil für Clients, `message` darf übersetzt werden. Bekannte Codes: `auth.unauthorized`, `auth.forbidden` (mit `details.requiredPermissions`), `page.not_found`, `revision.not_found`, `token.not_found`, `plugin.not_found`, `request.invalid`, `site.unavailable`, `http.invalid_json`, `page.path_taken`, `page.if_match_required`, `page.conflict`.
+HTTP-Status bleibt semantisch (`400`, `401`, `403`, `404`, `409`, `422`, `428`, `429`, `500`). `code` ist stabil für Clients, `message` darf übersetzt werden. Bekannte Codes: `auth.unauthorized`, `auth.forbidden` (mit `details.requiredPermissions`), `page.not_found`, `revision.not_found`, `token.not_found`, `plugin.not_found`, `media.not_found`, `media.folder_not_found`, `user.not_found`, `invite.not_found`, `user.email_taken`, `request.invalid`, `site.unavailable`, `http.invalid_json`, `page.path_taken`, `page.if_match_required`, `page.conflict`.
 
 ## 7.3 Admin-API (Kern)
 
@@ -70,14 +79,37 @@ Basis: `/api/v1/admin`
 | POST | `/pages/{id}/translations` | Fassung in Ziel-Locale anlegen (`locale`, optional `copyBlocks`) | `content.page.edit` | implementiert |
 | GET | `/pages/{id}` | Metadaten + `alternates` | `content.page.edit` oder `content.page.seo` | implementiert |
 | GET | `/pages/{id}/alternates` | Locales der Übersetzungsgruppe | `content.page.edit` oder `content.page.seo` | implementiert |
-| PATCH | `/pages/{id}` | Metadaten ändern | `content.page.edit`; nur SEO-Felder auch `content.page.seo` | implementiert |
+| PATCH | `/pages/{id}` | Metadaten ändern (`title`, `slug`, `parentId`, SEO-Felder) | `content.page.edit`; nur SEO-Felder auch `content.page.seo` | implementiert |
 | GET | `/pages/{id}/document` | Editor-Dokument der letzten Revision | `content.page.edit` | implementiert |
 | PUT | `/pages/{id}/document` | Builder speichern (neue Revision) | `content.page.edit` | implementiert |
+| GET | `/pages/{id}/revisions?limit=` | Revisionen-Liste (ohne `document`, neueste zuerst; `limit` 1–100, Standard 50) | `content.page.edit` oder `content.page.publish` | implementiert |
 | POST | `/pages/{id}/publish` | Snapshot erzeugen | `content.page.publish` | implementiert |
 | POST | `/pages/{id}/unpublish` | Snapshot zurücknehmen | `content.page.publish` | implementiert |
 | POST | `/pages/{id}/revert` | Revision reaktivieren (`revisionId`) | `content.page.publish` | implementiert |
+| POST | `/pages/{id}/submit-review` | Zur Freigabe einreichen (idempotent) | `content.page.submit_review` oder `content.page.publish` | implementiert |
+| POST | `/pages/{id}/reject-review` | Freigabe ablehnen (idempotent) | `content.page.publish` | implementiert |
+| POST | `/pages/{id}/schedule` | Veröffentlichung planen (`scheduledAt`) | `content.page.publish` | implementiert |
+| POST | `/pages/{id}/schedule-unpublish` | Rücknahme planen (`unpublishAt`) oder Plan entfernen (`clear: true`); nur für live Seiten, sonst `422` | `content.page.publish` | implementiert |
+| DELETE | `/pages/{id}` | Übersetzungsgruppe in den Papierkorb (Antwort `{ deleted }`, löst `page.deleted` aus) | `content.page.edit` | implementiert |
+| GET | `/pages/trash` | Papierkorb, eine Zeile je Übersetzungsgruppe (`?locale=`) | `content.page.edit` | implementiert |
+| POST | `/pages/{id}/restore` | Gruppe aus dem Papierkorb wiederherstellen (`{id}` = Papierkorb-Eintrag) | `content.page.edit` | implementiert |
+| POST | `/pages/{id}/purge` | Gruppe endgültig löschen (`{id}` = Papierkorb-Eintrag) | `content.page.edit` | implementiert |
+| POST | `/pages/trash/empty` | Papierkorb leeren (Antwort `{ emptied }`) | `content.page.edit` | implementiert |
 | GET | `/media` | Medienliste | `content.media.manage` | implementiert |
 | POST | `/media` | Upload (`multipart/form-data`: `file`, optional `alt_text`, optional `folder_id`) | `content.media.manage` | implementiert |
+| GET | `/media/{id}` | Medium lesen | `content.media.manage` | implementiert |
+| PATCH | `/media/{id}` | Medium ändern (`altText`, `focusX`, `focusY`, `folderId`; `null` = ohne Ordner) | `content.media.manage` | implementiert |
+| DELETE | `/media/{id}` | Medium löschen | `content.media.manage` | implementiert |
+| GET | `/media/folders` | Medienordner | `content.media.manage` | implementiert |
+| POST | `/media/folders` | Ordner anlegen (`name`) | `content.media.manage` | implementiert |
+| DELETE | `/media/folders/{id}` | Ordner löschen | `content.media.manage` | implementiert |
+| GET | `/menus?handle=primary&locale=de` | Menü lesen (`handle` `primary` oder `footer`; wird bei Bedarf angelegt) | `content.menu.manage` | implementiert |
+| PUT | `/menus` | Menüeinträge ersetzen (`handle`, `locale`, `items`) | `content.menu.manage` | implementiert |
+| GET | `/users` | Websitemitglieder (`id`, `name`, `email`, `isPlatformAdmin`, `roles`) | `users.manage` | implementiert |
+| GET | `/users/{id}` | Ein Mitglied oder `404` `user.not_found` | `users.manage` | implementiert |
+| GET | `/invites` | Offene Einladungen (ohne Token/Link) | `users.manage` | implementiert |
+| POST | `/invites` | Einladung anlegen und Mail senden (`email`, optional `role` als Slug oder ID, Standard `member`; optional `name`). Antwort `201` inkl. einmaligem `acceptUrl`; `409` `user.email_taken` | `users.manage` | implementiert |
+| DELETE | `/invites/{id}` | Offene Einladung widerrufen (`404` `invite.not_found`) | `users.manage` | implementiert |
 | GET | `/tokens` | API-Tokens der Website | `settings.manage` | implementiert |
 | DELETE | `/tokens/{id}` | Token widerrufen | `settings.manage` | implementiert |
 | GET | `/plugins` | Plugin-Katalog inkl. Status | `plugin.manage` | implementiert |
@@ -93,7 +125,8 @@ Tokens werden **nur in der Admin-UI** (`/admin/api-tokens`) angelegt, damit ein 
 
 - Body ist JSON (`{"title": "…"}`). Ungültiges JSON → `400` `http.invalid_json`.
 - Es werden **nur die dokumentierten Felder** akzeptiert: unbekannte Schlüssel ergeben `422` (`details.unknownFields`), falsche Werttypen ebenfalls `422` (`details.invalidFields`). Ein Tippfehler wird damit nie stillschweigend ignoriert.
-- `PATCH` ist partiell: nicht gesendete Felder bleiben unverändert. Bei `metaTitle`, `metaDescription` und `focusKeyword` leert `null` (oder `""`) den Wert.
+- `PATCH` ist partiell: nicht gesendete Felder bleiben unverändert. Bei `metaTitle`, `metaDescription`, `focusKeyword` und `parentId` leert `null` (oder `""`) den Wert.
+- `parentId` setzt die Seitenhierarchie (gleiche Locale, keine Zyklen); der `path` wird wie im Builder aus Elternpfad + `slug`/`title` neu berechnet. Seitenantworten enthalten `parentId`.
 - Workflow (`status`, Zeitplanung) läuft nicht über `PATCH /pages/{id}`, sondern über die Publish-Endpunkte.
 - `POST /pages` antwortet `201` mit `Location` auf die neue Seite; Pfadkollisionen ergeben `409` `page.path_taken`.
 - `POST /media` nutzt **kein JSON**, sondern `multipart/form-data` wie die Medienverwaltung im Admin (`file` Pflicht, `alt_text` für Bilder Pflicht, optional `folder_id`). Antwort `201` mit `Location` auf `/api/v1/admin/media/{id}` und dem gleichen Medien-Objekt wie `GET /media`.
@@ -113,7 +146,15 @@ curl -X PUT https://example.com/api/v1/admin/pages/$ID/document \
 
 - `POST /pages/{id}/translations` legt die Fassung der Ziel-Locale in derselben Übersetzungsgruppe an (`{"locale": "en", "copyBlocks": true}`; `copyBlocks` ist optional und standardmäßig `true`). Der Aufruf ist **idempotent**: existiert die Locale schon, antwortet er `200` mit dieser Seite, sonst `201` mit `Location`. Die neue Seite ist ein Entwurf und landet wie im Admin im Primärmenü.
 - `GET /pages/{id}/alternates` liefert alle Locales der Gruppe (inklusive der angefragten Seite) als `{locale, path, id}`.
+- `GET /pages/{id}/revisions` listet Revisionen ohne `document` (`revisionId`, `documentHash`, `message`, `createdAt`, …). Für den Inhalt: `GET …/document` (aktuell) oder `POST …/revert`.
 - `POST /pages/{id}/revert` schreibt das Dokument der Revision aus `revisionId` als **neue** Revision; der veröffentlichte Snapshot bleibt bis zum nächsten Publish unverändert. Fehlendes `revisionId` → `422`, unbekannte oder fremde Revision → `404` `revision.not_found`, paralleler Schreibzugriff → `409` `page.conflict`. Antwort ist die neue Revision inklusive `document`.
+
+### Workflow, Papierkorb, Medien und Menüs
+
+- `POST /pages/{id}/schedule` erwartet `{"scheduledAt": "2026-12-01T09:00"}` (`Y-m-d\TH:i`, `Y-m-d H:i[:s]` oder ISO 8601); ungültige Werte ergeben `422`. Bereits live Seiten bleiben `published`, nur das geplante Update wird gesetzt. `POST /pages/{id}/schedule-unpublish` nimmt `{"unpublishAt": "…"}` oder `{"clear": true}`.
+- `DELETE /pages/{id}` verschiebt **alle Locales** der Übersetzungsgruppe in den Papierkorb. `restore` und `purge` nehmen die ID eines Papierkorb-Eintrags (`GET /pages/trash` liefert je Gruppe `id`, `groupId`, `deletedAt` und `locales`); unbekannte oder fremde IDs ergeben `404` `page.not_found`.
+- `PATCH /media/{id}` ist partiell. `focusX` / `focusY` (0 bis 100) gelten nur für Bilder, ein Bild braucht weiter einen Alt-Text, `folderId: null` legt das Medium ohne Ordner ab, ein unbekannter Ordner ergibt `422`. Unbekannte Medien- oder Ordner-IDs ergeben `404` `media.not_found` bzw. `media.folder_not_found`.
+- `PUT /menus` ersetzt alle Einträge einer Menü-Locale: `{"handle": "primary", "locale": "de", "items": [{"label": "Start", "pageId": "…"}, {"label": "Mehr", "url": "https://example.com", "parent": 0}]}`. `handle` (Standard `primary`) und `locale` (Standard Website-Locale) sind optional. `parent` ist der **Index** einer Wurzelzeile in `items` (eine Ebene tief); `pageId` hat Vorrang vor `url`. `GET /menus` liefert dieselbe flache Liste (`items[].parent` = Index oder `null`), sodass sich eine Antwort direkt zurückschreiben lässt. Ungültige Einträge ergeben `422` `request.invalid` mit `details.index`.
 
 ### Plugins, Theme-Tokens und Blöcke
 
@@ -159,6 +200,7 @@ Basis: `/api/v1/public` (ohne Authentifizierung)
 | GET | `/pages?locale=&type=` | Veröffentlichte Seiten der Locale | implementiert |
 | GET | `/pages/by-path?path=&locale=` | Snapshot-Dokument, Metadaten, `alternates` | implementiert |
 | GET | `/pages/{id}` | wie oben, per UUID | implementiert |
+| GET | `/menus?handle=primary&locale=de` | Headless-Nav (flache `items` wie Admin; Seiten ohne Publish-Snapshot entfallen; fehlendes Menü → leere Liste) | implementiert |
 | GET | `/sitemap.xml` | Sitemap-Index; Locale-Sitemaps unter `/sitemap-{locale}.xml` inkl. hreflang | implementiert |
 
 Mehrsegmentige Seitenpfade laufen über `by-path` (Query-Parameter), damit das Routing stabil bleibt.
@@ -174,6 +216,32 @@ Plugins hängen eigene Pfade unter:
 - HTML-Actions: `/ext/{vendor}/{name}/...` (z. B. Form-POST)
 
 Damit bleiben Kern-Routen stabil und Plugin-Namensräume kollisionsarm.
+
+Pfade unter `/api/v1/admin/` laufen durch dieselbe Auth wie die Kern-API (Session oder Bearer-Token). Plugin-Controller nutzen `Nexis\Api\ApiGuard` für Envelope, Fehlercodes und die Rechteprüfung inklusive Token-Scopes. Die statische Route (`…/export`) muss vor `…/{id}` registriert werden.
+
+**`nexis/forms`** (Recht `forms.manage`), Basis `/api/v1/admin/ext/nexis/forms`:
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| GET | `/submissions?locale=&status=all\|unread\|read&q=&limit=` | Liste (neueste zuerst, `limit` 1 bis 200, Standard 200; ungültiger `status` ergibt `422`); `meta`: `count`, `limit` |
+| GET | `/submissions/export` | CSV-Download, gleiche Spalten wie der Admin-Export (`id, form_id, locale, name, email, message, payload_json, created_at, read_at`) |
+| GET | `/submissions/{id}` | Einsendung oder `404` |
+| PATCH | `/submissions/{id}` | `{"read": true\|false}` (Pflicht, boolesch) markiert gelesen/ungelesen |
+| DELETE | `/submissions/{id}` | löscht; Antwort `{"id", "deleted": true}`, sonst `404` |
+
+Einsendung: `id`, `formId`, `locale`, `name`, `email`, `message`, `payload` (Objekt, wenn `payload_json` gültiges JSON ist, sonst der Rohstring oder `null`), `createdAt`, `readAt`.
+
+**`nexis/redirects`** (Recht `redirects.manage`), Basis `/api/v1/admin/ext/nexis/redirects`:
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| GET | `/` | alle Redirects der Site (nach `fromPath`) |
+| POST | `/` | anlegen: `fromPath` und `toUrl` Pflicht, optional `locale` (`null` = alle) und `statusCode` (301, 302, 307, 308; Standard 301). `fromPath` wird normalisiert (führender `/`); `toUrl` muss mit `/` oder `http(s)://` beginnen. Gleicher Schlüssel (Site, Locale, `fromPath`) aktualisiert das Ziel wie der Admin. `201` mit `Location` |
+| GET | `/export` | CSV (`from_path,to_url,locale,status_code`) |
+| PATCH | `/{id}` | partiell: dieselben Felder; Kollision mit einem anderen Redirect ergibt `422` |
+| DELETE | `/{id}` | löscht; Antwort `{"id", "deleted": true}`, sonst `404` |
+
+Redirect: `id`, `fromPath`, `toUrl`, `locale`, `statusCode`, `createdAt`. Unbekannte Felder oder ungültige Werte ergeben `422` mit `details.unknownFields` bzw. `details.invalidFields`. Nicht-Ziele: Formular-Builder, Plugin-Einstellungen, 404-Treffer und CSV-Import per API.
 
 ## 7.6 Interne Ports (PHP)
 
@@ -200,7 +268,24 @@ Neue fachliche Fähigkeiten bekommen zuerst ein Interface im Kern oder im Plugin
 
 ## 7.7 Webhooks (Phase 2)
 
-`PagePublished`, `PageUnpublished`, `PageSubmittedForReview`/`PageReviewRejected` und `PluginEnabled`/`PluginDisabled` können ausgehende Webhooks auslösen (`page.published`, `page.unpublished`, `page.review_submitted`, `page.review_rejected`, `plugin.enabled`, `plugin.disabled`). Payload signiert mit HMAC-SHA256 im Header `X-Nexis-Signature: sha256=<hex>`. Retry mit Exponential Backoff über die Queue.
+`PagePublished`, `PageUnpublished`, `PageUpdated`, `PageDeleted`, `PageSubmittedForReview`/`PageReviewRejected`, `MediaUploaded`/`MediaDeleted`, `UserInvited`, `UserRegistered` und `PluginEnabled`/`PluginDisabled` können ausgehende Webhooks auslösen:
+
+| Event | Auslöser | Payload (zusätzlich zu `event`, `site_id`) |
+|---|---|---|
+| `page.published` | Seite veröffentlicht | `page_id`, `snapshot_id`, `locale`, `path`, `title`, `actor_id` |
+| `page.unpublished` | Seite zurückgenommen | `page_id`, `locale`, `path`, `title`, `actor_id` |
+| `page.updated` | Seitenmetadaten gespeichert (Builder-Speichern, Seiten-Admin, `PATCH /pages/{id}`) | `page_id`, `locale`, `path`, `title`, `parent_id`, `actor_id` |
+| `page.deleted` | Seite in den Papierkorb (Admin-UI und API) | `page_id`, `locale`, `path`, `title`, `actor_id`, `deleted_count` |
+| `page.review_submitted` | Zur Freigabe eingereicht | `page_id`, `locale`, `path`, `title`, `actor_id` |
+| `page.review_rejected` | Freigabe abgelehnt | `page_id`, `locale`, `path`, `title`, `actor_id` |
+| `media.uploaded` | Medium hochgeladen (Admin-UI und API) | `media_id`, `mime`, `disk_key`, `original_name` |
+| `media.deleted` | Medium gelöscht (Admin-UI und API) | `media_id`, `mime`, `disk_key`, `original_name` |
+| `user.invited` | Einladung angelegt (Admin-UI und API) | `invite_id`, `email`, `role` (Slug), `actor_id` |
+| `user.registered` | Selbstregistrierung | `user_id`, `email` |
+| `plugin.enabled` / `plugin.disabled` | Plugin umgeschaltet | `plugin`, `enabled`, `actor_id` |
+| `form.submitted` | Formular abgeschickt (Plugin `nexis/forms`, nur bei aktivem Plugin) | `submission_id`, `form_id`, `form_slug`, `locale`, `name`, `email`, `fields` |
+
+Payload signiert mit HMAC-SHA256 im Header `X-Nexis-Signature: sha256=<hex>`. Retry mit Exponential Backoff über die Queue.
 
 ## 7.8 Idempotenz
 

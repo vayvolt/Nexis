@@ -44,7 +44,7 @@ final class WebInstaller
         $path = (string) $request->getAttribute('path', '/');
 
         $this->ensureSession();
-        $this->ui = InstallUi::forLocale(InstallUi::resolveLocale($request), $this->rootPath);
+        $this->ui = InstallUi::forLocale(InstallUi::resolveLocale($request, $this->rootPath), $this->rootPath);
 
         if (!$this->detector->needsInstall()) {
             return $this->html($this->renderAlreadyInstalled($basePath), 403);
@@ -670,7 +670,7 @@ final class WebInstaller
         foreach ($manifests as $manifest) {
             $available[$manifest->id] = true;
         }
-        foreach (['nexis/forms', 'nexis/redirects', 'nexis/consent', 'nexis/blog', 'nexis/catalog', 'nexis/workshop'] as $key) {
+        foreach (['nexis/forms', 'nexis/redirects', 'nexis/consent', 'nexis/blog', 'nexis/catalog'] as $key) {
             if (!isset($available[$key])) {
                 continue;
             }
@@ -1196,8 +1196,10 @@ HTML;
     {
         $current = $this->ui->locale;
         $aria = $e($this->ui->get('lang_nav'));
+        $native = ['de' => 'Deutsch', 'en' => 'English', 'fr' => 'Français'];
         $links = '';
-        foreach (['de' => 'Deutsch', 'en' => 'English'] as $code => $label) {
+        foreach (InstallUi::supportedLocales($this->rootPath) as $code) {
+            $label = $native[$code] ?? strtoupper($code);
             $href = $e($basePath . '/install?lang=' . $code);
             $currentAttr = $code === $current ? ' aria-current="true"' : '';
             $links .= '<a href="' . $href . '"' . $currentAttr . '>' . $e($label) . '</a>';

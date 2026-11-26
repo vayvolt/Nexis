@@ -6,6 +6,35 @@ English: [CHANGELOG.en.md](CHANGELOG.en.md)
 
 ## [Unreleased]
 
+## [0.9.0] – 2026-11-26
+
+### Added
+
+- Admin → **Update** (`/admin/update`): CMS-Updates (Katalog + **ZIP-Upload**) auf eigener Seite; Info bleibt unter Über Nexis
+- Themes: gemeinsames **Motion-System** (`assets/core/theme-motion.js` + `theme-motion.css`) für alle Themes – Scroll-Reveals (Spalten, Bilder, Galerie, FAQ), Sticky-Header `data-scrolled`, Anker-Offset, Hover-Lifts, Back-to-top (`theme-shell--back-top`); opt-in Reveal-Footer (`theme-shell--footer-reveal`); Header-Glas, Nav-Underline, Hero-Entrance, Lesefortschrittsbalken; Aus `data-theme-motion="off"` bzw. `prefers-reduced-motion`
+- Admin → Theme: Tab **Effekte** zum Ein-/Ausschalten der Motion-Typen (Reveals, Hover, Header-Scroll, Back-to-top, Reveal-Footer, Smooth Scroll, Header-Glas, Nav-Underline, Hero-Entrance, Lesefortschritt)
+- API: Plugin-Endpunkte unter `/api/v1/admin/ext/nexis/…` – Formular-Einsendungen (`GET /forms/submissions`, `GET`/`PATCH`/`DELETE /forms/submissions/{id}`, CSV `GET /forms/submissions/export`, Recht `forms.manage`; `nexis/forms` 1.3.0) und Redirects (`GET`/`POST /redirects`, `PATCH`/`DELETE /redirects/{id}`, CSV `GET /redirects/export`, Recht `redirects.manage`; `nexis/redirects` 1.4.0)
+- API: Admin-Endpunkte für Seiten (`submit-review`, `reject-review`, `schedule`, `schedule-unpublish`, `DELETE /pages/{id}`, Papierkorb `trash` / `restore` / `purge` / `trash/empty`), Medien (`GET`/`PATCH`/`DELETE /media/{id}`, `/media/folders`) und Menüs (`GET`/`PUT /menus`)
+- API: `GET /api/v1/admin/pages/{id}/revisions`; `parentId` in Page-Serializer und `PATCH /pages/{id}` (Pfad neu unter Eltern); `GET /api/v1/public/menus` (Headless-Nav, nur veröffentlichte Seitenlinks)
+- Webhooks: neue Events `page.deleted` (Admin-UI und API, Domain-Event `PageDeleted`), `media.uploaded` und `form.submitted` (Plugin `nexis/forms`)
+- Webhooks: neue Events `page.updated` (Domain-Event `PageUpdated`; Builder, Seiten-Admin, API), `media.deleted` (`MediaDeleted`), `user.invited` (`UserInvited`) und `user.registered` (bestehendes `UserRegistered`)
+- API: Users/Invites – `GET /api/v1/admin/users`, `GET /users/{id}`, `GET`/`POST /invites`, `DELETE /invites/{id}` (Recht `users.manage`)
+- Forms: konfigurierbarer **Honeypot** (Standard an; Default-Felder `website` / `company_url` / `contact_fax`, stiller Erfolg) und optional **Cloudflare Turnstile** (Site/Secret Key, CSP, Server-Verify) unter `/admin/forms`
+- Medien: **SVG-Uploads** (`image/svg+xml`) mit Domänen-Sanitizer (`SvgSanitizer`) – Skripte, Event-Handler und externe Ressourcen werden entfernt
+- Cache: optionaler **Redis-Page-Cache** (`CACHE_DRIVER=redis`, `REDIS_*`, `CACHE_TTL`) über `PageCacheStore` (`FilePageCacheStore` bleibt Standard); nutzt ext-redis oder Predis (`suggest`), sonst Warnung und Fallback auf Datei-Cache. `PageCache` ist jetzt eine Fassade
+- Queue: optionaler **Redis-Job-Queue** (`QUEUE_DRIVER=redis`, gemeinsame `REDIS_*`) über `JobQueueStore` (`DatabaseJobQueueStore` bleibt Standard); Fallback auf DB-Queue bei fehlendem Client/Verbindung. `JobQueue` ist jetzt eine Fassade
+- Docs: **API-Freeze** für `/api/v1` bis 1.0 ([docs/07-api-und-schnittstellen.md](docs/07-api-und-schnittstellen.md)); Go-Live-Checkliste auf 0.9.x; Roadmap-Skizze 0.9→1.0
+- i18n: **Französisch (`fr`)** als dritte Admin-/Installer-UI-Locale (Core, Installer, First-Party-Plugins); UI-Locales werden aus `resources/lang/*.json` bzw. `install/*.json` erkannt
+- Admin/Login: Sprachumschalter als **Dropdown** (wie Theme-Locale-Menü), inkl. aller erkannten UI-Locales
+
+### Changed
+
+- Kern-Version **0.9.0**; First-Party Plugins/Themes: `compatibleCore` auf `^0.9`
+- Performance: gzip/Brotli-Hinweise in `.htaccess` und nginx-Beispiel; lange Cache-Header für `/assets/`; Core-Assets mit `?v=mtime`-Fingerprint; Public-Page-Cache-HIT ohne Page-DB-Lookup (Site aus Request); Menü-Links laden Pages per Batch `IN (...)`; Media-Auslieferung per Stream + ETag/304 (Varianten 7 Tage Cache); Twig-Compile-Cache unter `storage/cache/twig`; GlobalContent-Settings per Request gebündelt; HTML-ETag/304 für cachebare Public-Seiten; `theme-motion.*` nur bei aktiven Effekten; `installed()` als `LIMIT 1`; File-Page-Cache-Upsert (`ON DUPLICATE KEY UPDATE`); Builder/Theme-Logo-Media-Catalog und Publish lösen Varianten/Assets per Batch statt N+1
+- Sicherheitsdoku: SVG in der Upload-Whitelist (sanitisiert)
+- CMS-Updater: Session-Lock freigeben während Status/Lauf; CLI bekommt mehr Vorsprung; Polling während `running` alle 500 ms – Fortschritt step-by-step statt „alles auf einmal“
+- `bin/seed.php` nutzt dieselbe `DefaultSiteContent`-Vorlage wie die Web-Installation (Startseite mit Feature-Spalten, Kontakt, Legal); Slugs/Menüs an Install angeglichen (`/kontakt`, `/imprint`)
+
 ## [0.8.0] – 2026-11-19
 
 ### Added

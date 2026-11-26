@@ -31,6 +31,8 @@ use Nexis\Content\PagePath;
 use Nexis\Content\PageRepository;
 use Nexis\Content\PageSeoAnalysis;
 use Nexis\Content\PageStatus;
+use Nexis\Event\EventDispatcher;
+use Nexis\Event\PageUpdated;
 use Nexis\Http\AdminContentLocale;
 use Nexis\Http\RequestInput;
 use Nexis\Http\ResponseFactory;
@@ -81,6 +83,7 @@ final class BuilderAdminController
         private PageEditorialRepository $editorial,
         private AuditLogger $audit,
         private Clock $clock,
+        private EventDispatcher $events,
     ) {
     }
 
@@ -423,6 +426,15 @@ final class BuilderAdminController
         );
         $this->pages->save($page);
         $this->cache->invalidateSite($site->id);
+        $this->events->dispatch(new PageUpdated(
+            $site->id,
+            $page->id,
+            $page->locale,
+            $page->path,
+            $page->title,
+            $page->parentId,
+            $user->id,
+        ));
 
         if (!$canEditContent) {
             return $this->responses->redirect($basePath . '/admin/pages/' . $page->id->value . '/builder?saved=seo');
@@ -893,17 +905,26 @@ final class BuilderAdminController
      */
     private function mediaCatalog(Site $site, string $basePath): array
     {
+        $assets = $this->media->listBySite($site->id);
+        $imageIds = [];
+        foreach ($assets as $asset) {
+            if ($asset->isImage()) {
+                $imageIds[] = $asset->id;
+            }
+        }
+        $withThumb = $imageIds === []
+            ? []
+            : $this->media->assetIdsHavingVariant($imageIds, 'thumb');
+
         $out = [];
-        foreach ($this->media->listBySite($site->id) as $asset) {
+        foreach ($assets as $asset) {
             $url = $basePath . '/media/' . $asset->id->value;
             $out[] = [
                 'id' => $asset->id->value,
                 'name' => $asset->originalName,
                 'alt' => $asset->displayAlt(),
                 'url' => $url,
-                'thumbUrl' => $asset->isImage() && $this->media->hasVariant($asset->id, 'thumb')
-                    ? $url . '/thumb'
-                    : $url,
+                'thumbUrl' => isset($withThumb[$asset->id->value]) ? $url . '/thumb' : $url,
                 'mime' => $asset->mime,
             ];
         }

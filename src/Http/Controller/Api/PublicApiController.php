@@ -7,6 +7,8 @@ namespace Nexis\Http\Controller\Api;
 use Nexis\Api\ApiGuard;
 use Nexis\Api\ApiSerializer;
 use Nexis\Builder\SnapshotRepository;
+use Nexis\Content\MenuItem;
+use Nexis\Content\MenuRepository;
 use Nexis\Content\Page;
 use Nexis\Content\PageId;
 use Nexis\Content\PageRepository;
@@ -20,10 +22,14 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final class PublicApiController
 {
+    /** @var array<string, string> */
+    private const MENU_HANDLES = ['primary' => 'Primary navigation', 'footer' => 'Footer'];
+
     public function __construct(
         private ApiGuard $guard,
         private PageRepository $pages,
         private SnapshotRepository $snapshots,
+        private MenuRepository $menus,
     ) {
     }
 
@@ -102,6 +108,44 @@ final class PublicApiController
     }
 
     /**
+     * Headless nav: same flat `items` shape as admin `GET /menus`. Page links
+     * without a published snapshot are omitted; missing menus return an empty list
+     * (nothing is created).
+     */
+    public function menusShow(ServerRequestInterface $request): ResponseInterface
+    {
+        $site = $this->guard->site($request);
+        if ($site instanceof ResponseInterface) {
+            return $site;
+        }
+        $handle = trim(RequestInput::query($request, 'handle', 'primary'));
+        if (!isset(self::MENU_HANDLES[$handle])) {
+            return $this->guard->invalid($request, 'api.error.menu_handle_invalid', [
+                'allowed' => array_keys(self::MENU_HANDLES),
+            ]);
+        }
+        $locale = $this->locale($request, $site);
+        if ($locale === null) {
+            return $this->guard->invalid($request, 'api.error.locale_unknown');
+        }
+
+        $menu = $this->menus->findByHandle($site->id, $handle, $locale);
+        if ($menu === null) {
+            return $this->guard->ok($request, [
+                'id' => null,
+                'handle' => $handle,
+                'name' => self::MENU_HANDLES[$handle],
+                'locale' => $locale,
+                'items' => [],
+            ]);
+        }
+
+        $tree = $this->filterPublicMenuTree($this->menus->itemsFor($menu->id));
+
+        return $this->guard->ok($request, ApiSerializer::menu($menu, $tree));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function detail(Page $page): array
@@ -143,6 +187,46 @@ final class PublicApiController
     private function isPublic(Page $page): bool
     {
         return $page->isPublished && $page->publishedSnapshotId !== null;
+    }
+
+    /**
+     * @param list<MenuItem> $tree
+     * @return list<MenuItem>
+     */
+    private function filterPublicMenuTree(array $tree): array
+    {
+        $out = [];
+        foreach ($tree as $item) {
+            $children = $this->filterPublicMenuTree($item->children);
+            if (!$this->menuItemVisible($item)) {
+                // Drop unpublished page roots; keep their public children as roots.
+                foreach ($children as $child) {
+                    $out[] = $child;
+                }
+                continue;
+            }
+            $out[] = new MenuItem(
+                $item->id,
+                $item->label,
+                $item->pageId,
+                $item->url,
+                $item->sortOrder,
+                $item->parentId,
+                $children,
+            );
+        }
+
+        return $out;
+    }
+
+    private function menuItemVisible(MenuItem $item): bool
+    {
+        if ($item->pageId === null) {
+            return true;
+        }
+        $page = $this->pages->findById($item->pageId);
+
+        return $page !== null && $this->isPublic($page);
     }
 
     private function locale(ServerRequestInterface $request, Site $site): ?string

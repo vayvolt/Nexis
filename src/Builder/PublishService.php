@@ -15,7 +15,6 @@ use Nexis\Event\PagePublished;
 use Nexis\Event\PageReviewRejected;
 use Nexis\Event\PageSubmittedForReview;
 use Nexis\Event\PageUnpublished;
-use Nexis\Media\MediaId;
 use Nexis\Media\MediaRepository;
 use Nexis\Site\SiteId;
 use Nexis\Support\Clock;
@@ -327,30 +326,70 @@ final class PublishService
     private function canonicalize(array $document, string $basePath, SiteId $siteId): array
     {
         $doc = BlockDocument::fromArray($document);
-        $root = $this->resolveMediaUrls($doc->root, $basePath, $siteId);
+        $mediaIds = [];
+        $this->collectMediaIds($doc->root, $mediaIds);
+        $assetsById = $mediaIds === [] ? [] : $this->media->findByIds(array_keys($mediaIds), $siteId);
+        $withWebp = $assetsById === []
+            ? []
+            : $this->media->assetIdsHavingVariant(array_keys($assetsById), 'webp');
+        $root = $this->resolveMediaUrls($doc->root, $basePath, $assetsById, $withWebp);
 
         return (new BlockDocument($doc->schemaVersion, $root))->toArray();
     }
 
     /**
      * @param array<string, mixed> $node
+     * @param array<string, true> $out
+     */
+    private function collectMediaIds(array $node, array &$out): void
+    {
+        $type = (string) ($node['type'] ?? '');
+        $props = $node['props'] ?? [];
+        if ($type === 'core/image' && is_array($props)) {
+            $assetId = trim((string) ($props['assetId'] ?? ''));
+            if ($assetId !== '') {
+                $out[$assetId] = true;
+            }
+        }
+        if ($type === 'core/gallery' && is_array($props)) {
+            foreach (\Nexis\Builder\Core\GalleryBlock::parseAssetIds((string) ($props['assetIds'] ?? '')) as $assetId) {
+                $assetId = trim($assetId);
+                if ($assetId !== '') {
+                    $out[$assetId] = true;
+                }
+            }
+        }
+        $children = $node['children'] ?? null;
+        if (is_array($children)) {
+            foreach ($children as $child) {
+                if (is_array($child)) {
+                    $this->collectMediaIds($child, $out);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     * @param array<string, \Nexis\Media\MediaAsset> $assetsById
+     * @param array<string, true> $withWebp
      * @return array<string, mixed>
      */
-    private function resolveMediaUrls(array $node, string $basePath, SiteId $siteId): array
-    {
+    private function resolveMediaUrls(
+        array $node,
+        string $basePath,
+        array $assetsById,
+        array $withWebp,
+    ): array {
         $type = (string) ($node['type'] ?? '');
         $props = $node['props'] ?? [];
         if ($type === 'core/image' && is_array($props)) {
             $assetId = (string) ($props['assetId'] ?? '');
             if ($assetId !== '') {
                 $props['src'] = $basePath . '/media/' . $assetId;
-                try {
-                    $asset = $this->media->findById(new MediaId($assetId), $siteId);
-                } catch (\InvalidArgumentException) {
-                    $asset = null;
-                }
+                $asset = $assetsById[$assetId] ?? null;
                 if ($asset !== null) {
-                    if ($this->media->hasVariant($asset->id, 'webp')) {
+                    if (isset($withWebp[$assetId])) {
                         $props['srcWebp'] = $basePath . '/media/' . $assetId . '/webp';
                     }
                     $alt = (string) ($props['alt'] ?? '');
@@ -374,13 +413,9 @@ final class PublishService
                     'focusX' => '50',
                     'focusY' => '50',
                 ];
-                try {
-                    $asset = $this->media->findById(new MediaId($assetId), $siteId);
-                } catch (\InvalidArgumentException) {
-                    $asset = null;
-                }
+                $asset = $assetsById[$assetId] ?? null;
                 if ($asset !== null) {
-                    if ($this->media->hasVariant($asset->id, 'webp')) {
+                    if (isset($withWebp[$assetId])) {
                         $item['srcWebp'] = $basePath . '/media/' . $assetId . '/webp';
                     }
                     $item['alt'] = $asset->displayAlt();
@@ -395,8 +430,10 @@ final class PublishService
         $children = $node['children'] ?? null;
         if (is_array($children)) {
             $node['children'] = array_map(
-                function (mixed $child) use ($basePath, $siteId): mixed {
-                    return is_array($child) ? $this->resolveMediaUrls($child, $basePath, $siteId) : $child;
+                function (mixed $child) use ($basePath, $assetsById, $withWebp): mixed {
+                    return is_array($child)
+                        ? $this->resolveMediaUrls($child, $basePath, $assetsById, $withWebp)
+                        : $child;
                 },
                 $children,
             );

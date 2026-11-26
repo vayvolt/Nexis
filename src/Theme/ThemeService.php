@@ -65,7 +65,15 @@ final class ThemeService
      *     showSiteName: bool,
      *     logoInNav: bool,
      *     footerShowSiteName: bool,
-     *     footerShowThemeName: bool
+     *     footerShowThemeName: bool,
+     *     motion: array{
+     *       reveals: bool,
+     *       hover: bool,
+     *       scrolledHeader: bool,
+     *       backTop: bool,
+     *       footerReveal: bool,
+     *       smoothScroll: bool
+     *     }
      *   }
      * }
      */
@@ -109,7 +117,67 @@ final class ThemeService
                 'logoInNav' => ($tokenMap['brand.logoInNav'] ?? 'false') === 'true',
                 'footerShowSiteName' => ($tokenMap['layout.footer.showSiteName'] ?? 'true') !== 'false',
                 'footerShowThemeName' => ($tokenMap['layout.footer.showThemeName'] ?? 'true') !== 'false',
+                'motion' => self::motionFlags($tokenMap),
             ],
+        ];
+    }
+
+    /**
+     * Built-in motion defaults (not required in theme tokens.json).
+     *
+     * @return array<string, string>
+     */
+    public static function motionDefaults(): array
+    {
+        return [
+            'motion.reveals' => 'true',
+            'motion.hover' => 'true',
+            'motion.scrolledHeader' => 'true',
+            'motion.backTop' => 'true',
+            'motion.footerReveal' => 'false',
+            'motion.smoothScroll' => 'true',
+            'motion.headerGlass' => 'true',
+            'motion.navUnderline' => 'true',
+            'motion.heroEntrance' => 'true',
+            'motion.readingProgress' => 'false',
+        ];
+    }
+
+    /**
+     * @param array<string, string> $tokenMap
+     * @return array{
+     *   reveals: bool,
+     *   hover: bool,
+     *   scrolledHeader: bool,
+     *   backTop: bool,
+     *   footerReveal: bool,
+     *   smoothScroll: bool,
+     *   headerGlass: bool,
+     *   navUnderline: bool,
+     *   heroEntrance: bool,
+     *   readingProgress: bool
+     * }
+     */
+    public static function motionFlags(array $tokenMap): array
+    {
+        $defaults = self::motionDefaults();
+        $flag = static function (string $key) use ($tokenMap, $defaults): bool {
+            $raw = $tokenMap[$key] ?? $defaults[$key] ?? 'false';
+
+            return $raw === 'true';
+        };
+
+        return [
+            'reveals' => $flag('motion.reveals'),
+            'hover' => $flag('motion.hover'),
+            'scrolledHeader' => $flag('motion.scrolledHeader'),
+            'backTop' => $flag('motion.backTop'),
+            'footerReveal' => $flag('motion.footerReveal'),
+            'smoothScroll' => $flag('motion.smoothScroll'),
+            'headerGlass' => $flag('motion.headerGlass'),
+            'navUnderline' => $flag('motion.navUnderline'),
+            'heroEntrance' => $flag('motion.heroEntrance'),
+            'readingProgress' => $flag('motion.readingProgress'),
         ];
     }
 

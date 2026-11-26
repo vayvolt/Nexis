@@ -27,7 +27,20 @@ final class WebhookEventRegistry
     public function all(): array
     {
         return array_values(array_unique(array_merge(
-            ['page.published', 'page.unpublished', 'page.review_submitted', 'page.review_rejected', 'plugin.enabled', 'plugin.disabled'],
+            [
+                'page.published',
+                'page.unpublished',
+                'page.updated',
+                'page.deleted',
+                'page.review_submitted',
+                'page.review_rejected',
+                'media.uploaded',
+                'media.deleted',
+                'user.invited',
+                'user.registered',
+                'plugin.enabled',
+                'plugin.disabled',
+            ],
             $this->extra,
         )));
     }

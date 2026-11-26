@@ -158,20 +158,30 @@ a {
   border-radius: var(--radius-md);
   background: var(--color-surface-elevated);
   color: var(--color-text);
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
   font-weight: 650;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   cursor: pointer;
   user-select: none;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
 }
 
 .theme-locale-menu > summary::-webkit-details-marker {
   display: none;
 }
 
+.theme-locale-menu__code {
+  display: inline-block;
+  transform: none;
+}
+
 .theme-locale-menu > summary .theme-nav-caret {
   opacity: 0.65;
+  transform: rotate(45deg);
+  margin-top: -2px;
 }
 
 .theme-locale-menu[open] > summary {
@@ -202,13 +212,16 @@ a {
   display: block;
   padding: 0.45rem 0.65rem;
   border-radius: calc(var(--radius-md) - 0.1rem);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   font-weight: 650;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   text-decoration: none;
   color: var(--color-text);
   white-space: nowrap;
+  line-height: 1.2;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
 }
 
 .theme-locale-menu__list a:hover {

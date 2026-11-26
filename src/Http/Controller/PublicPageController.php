@@ -66,10 +66,13 @@ final class PublicPageController
         $basePath = (string) $request->getAttribute('base_path', '');
         $requestPath = Router::normalizePath((string) $request->getAttribute('path', '/'));
 
-        try {
-            $site = $this->sites->installed();
-        } catch (PDOException) {
-            $site = null;
+        $site = $request->getAttribute('site');
+        if (!$site instanceof Site) {
+            try {
+                $site = $this->sites->installed();
+            } catch (PDOException) {
+                $site = null;
+            }
         }
 
         if (!$site instanceof Site) {
@@ -102,17 +105,6 @@ final class PublicPageController
             );
         }
 
-        $page = $this->pages->findByPath($site->id, $resolved->locale, $resolved->pagePath);
-        if ($page === null || !$page->isPublished) {
-            return $this->notFound(
-                $request,
-                $this->ui->get($resolved->locale, 'public.not_found.page'),
-                $site,
-                $basePath,
-                $resolved->locale,
-            );
-        }
-
         $formOk = RequestInput::query($request, 'form') === 'ok';
         $user = $request->getAttribute('user');
         $loggedIn = $user instanceof User;
@@ -122,23 +114,28 @@ final class PublicPageController
             $switcherUnpublished = 'hide';
         }
         $registrationOn = $this->authSettings->registrationEnabled($site->id) ? '1' : '0';
-        $snapshotId = $page->publishedSnapshotId;
-        $snapshotHash = $snapshotId !== null ? $snapshotId->value : 'none';
+        // Path-based key (no page/snapshot round-trip). Invalidation stays site-wide on publish.
         $cacheKey = $this->cache->key(
             $resolved->locale,
             $resolved->pagePath,
-            $snapshotHash . '|' . $basePath . '|' . $switcherUnpublished . '|' . $scheme . '|reg=' . $registrationOn,
+            $basePath . '|' . $switcherUnpublished . '|' . $scheme . '|reg=' . $registrationOn,
         );
         if (!$formOk && !$loggedIn && !$this->pageCacheBypass->shouldBypass($request)) {
             $cached = $this->cache->get($site->id, $cacheKey);
             if (is_string($cached)) {
-                $dynamic = DynamicPageTokens::isDynamic($cached);
-                $html = DynamicPageTokens::hydrate($cached, (string) $request->getAttribute('csrf', ''));
-
-                return $this->responses->html($html)
-                    ->withHeader('X-Cache', 'HIT')
-                    ->withHeader('Cache-Control', $dynamic ? 'private, no-store' : 'public, max-age=60');
+                return $this->cachedHtmlResponse($request, $cached, 'HIT');
             }
+        }
+
+        $page = $this->pages->findByPath($site->id, $resolved->locale, $resolved->pagePath);
+        if ($page === null || !$page->isPublished) {
+            return $this->notFound(
+                $request,
+                $this->ui->get($resolved->locale, 'public.not_found.page'),
+                $site,
+                $basePath,
+                $resolved->locale,
+            );
         }
 
         $renderContext = [
@@ -276,12 +273,53 @@ final class PublicPageController
             $this->cache->put($site->id, $cacheKey, $html);
         }
 
-        $dynamic = DynamicPageTokens::isDynamic($html);
-        $html = DynamicPageTokens::hydrate($html, (string) $request->getAttribute('csrf', ''));
+        return $this->cachedHtmlResponse($request, $html, 'MISS');
+    }
+
+    /**
+     * Serve HTML with optional weak ETag / 304 for cacheable (non-dynamic) pages.
+     */
+    private function cachedHtmlResponse(
+        ServerRequestInterface $request,
+        string $storedHtml,
+        string $cacheHeader,
+    ): ResponseInterface {
+        $dynamic = DynamicPageTokens::isDynamic($storedHtml);
+        if ($dynamic) {
+            $html = DynamicPageTokens::hydrate($storedHtml, (string) $request->getAttribute('csrf', ''));
+
+            return $this->responses->html($html)
+                ->withHeader('X-Cache', $cacheHeader)
+                ->withHeader('Cache-Control', 'private, no-store');
+        }
+
+        $etag = '"' . hash('sha256', $storedHtml) . '"';
+        $inm = trim((string) ($request->getHeaderLine('If-None-Match') ?: ''));
+        if ($inm !== '' && $this->etagMatches($inm, $etag)) {
+            return $this->responses->empty(304)
+                ->withHeader('ETag', $etag)
+                ->withHeader('X-Cache', $cacheHeader)
+                ->withHeader('Cache-Control', 'public, max-age=60');
+        }
+
+        $html = DynamicPageTokens::hydrate($storedHtml, (string) $request->getAttribute('csrf', ''));
 
         return $this->responses->html($html)
-            ->withHeader('X-Cache', 'MISS')
-            ->withHeader('Cache-Control', $dynamic ? 'private, no-store' : 'public, max-age=60');
+            ->withHeader('ETag', $etag)
+            ->withHeader('X-Cache', $cacheHeader)
+            ->withHeader('Cache-Control', 'public, max-age=60');
+    }
+
+    private function etagMatches(string $ifNoneMatch, string $etag): bool
+    {
+        foreach (explode(',', $ifNoneMatch) as $part) {
+            $candidate = trim($part);
+            if ($candidate === '*' || $candidate === $etag || $candidate === 'W/' . $etag) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function notFound(

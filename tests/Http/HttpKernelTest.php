@@ -8,6 +8,7 @@ use Nexis\Http\Controller\HealthController;
 use Nexis\Http\HttpKernel;
 use Nexis\Http\ResponseFactory;
 use Nexis\Infrastructure\Database\DatabaseHealth;
+use Nexis\Queue\DatabaseJobQueueStore;
 use Nexis\Queue\JobQueue;
 use Nexis\Support\SystemClock;
 use Nexis\Support\Uuid;
@@ -66,7 +67,7 @@ final class HttpKernelTest extends TestCase
         $storage = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nexis-health-' . bin2hex(random_bytes(4));
         $pdo = new PDO('sqlite::memory:');
         $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT)');
-        $jobs = new JobQueue($pdo, new SystemClock());
+        $jobs = new JobQueue(new DatabaseJobQueueStore($pdo, new SystemClock()));
         $controller = new HealthController($responses, $health, $jobs, $storage);
 
         $response = $controller(new ServerRequest('GET', '/health'));

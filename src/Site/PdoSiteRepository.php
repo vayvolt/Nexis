@@ -44,9 +44,15 @@ final class PdoSiteRepository implements SiteRepository
 
     public function installed(): ?Site
     {
-        $sites = $this->all();
+        $stmt = $this->pdo->query(
+            "SELECT * FROM sites WHERE deleted_at IS NULL AND status = 'active' ORDER BY name ASC LIMIT 1",
+        );
+        if ($stmt === false) {
+            return null;
+        }
+        $row = $stmt->fetch();
 
-        return $sites[0] ?? null;
+        return is_array($row) ? $this->hydrate($row) : null;
     }
 
     public function all(): array

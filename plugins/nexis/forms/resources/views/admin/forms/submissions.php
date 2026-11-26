@@ -45,22 +45,61 @@ $filterQuery = static function (array $overrides = []) use ($basePath, $filterLo
 <?php if (!empty($mailNotice)): ?><p class="flash flash--info" role="status"><?php echo $e($mailNotice) ?></p><?php endif; ?>
 
 <div class="card">
-    <h2><?php echo $e($t('admin.forms.notify')) ?></h2>
-    <p class="muted"><?php echo $e($t('admin.forms.notify_hint')) ?></p>
-    <form method="post" action="<?php echo $e($basePath) ?>/admin/forms/settings" class="row" style="align-items:flex-end;margin:0">
+    <h2><?php echo $e($t('admin.forms.settings')) ?></h2>
+    <form method="post" action="<?php echo $e($basePath) ?>/admin/forms/settings">
         <input type="hidden" name="_csrf" value="<?php echo $e($csrf) ?>">
-        <div>
-            <label for="notify_email"><?php echo $e($t('admin.forms.recipient')) ?></label>
-            <input id="notify_email" name="notify_email" type="email" value="<?php echo $e($notifyEmail ?? '') ?>" placeholder="redaktion@example.com">
+
+        <div class="form-section">
+            <strong><?php echo $e($t('admin.forms.notify')) ?></strong>
+            <p class="form-hint"><?php echo $e($t('admin.forms.notify_hint')) ?></p>
+            <div class="form-grid">
+                <div class="form-grid__full">
+                    <label for="notify_email"><?php echo $e($t('admin.forms.recipient')) ?></label>
+                    <input id="notify_email" name="notify_email" type="email" value="<?php echo $e($notifyEmail ?? '') ?>" placeholder="redaktion@example.com">
+                    <p style="margin:.5rem 0 0">
+                        <button type="submit" class="btn btn-small btn-muted" formaction="<?php echo $e($basePath) ?>/admin/forms/test-mail"><?php echo $e($t('admin.forms.test_mail')) ?></button>
+                    </p>
+                </div>
+            </div>
         </div>
-        <div style="flex:0">
+
+        <div class="form-section">
+            <strong><?php echo $e($t('admin.forms.honeypot')) ?></strong>
+            <p class="form-hint"><?php echo $e($t('admin.forms.honeypot_hint')) ?></p>
+            <label class="check-label" for="honeypot_enabled">
+                <input id="honeypot_enabled" type="checkbox" name="honeypot_enabled" value="1" <?php echo !empty($honeypotEnabled) ? 'checked' : '' ?>>
+                <span><?php echo $e($t('admin.forms.honeypot_enabled')) ?></span>
+            </label>
+            <label for="honeypot_fields"><?php echo $e($t('admin.forms.honeypot_fields')) ?></label>
+            <input id="honeypot_fields" name="honeypot_fields" type="text" value="<?php echo $e($honeypotFields ?? 'website, company_url, contact_fax') ?>" autocomplete="off" spellcheck="false">
+            <p class="form-hint"><?php echo $e($t('admin.forms.honeypot_fields_hint')) ?></p>
+        </div>
+
+        <div class="form-section">
+            <strong><?php echo $e($t('admin.forms.turnstile')) ?></strong>
+            <p class="form-hint"><?php echo $e($t('admin.forms.turnstile_hint')) ?></p>
+            <label class="check-label" for="turnstile_enabled">
+                <input id="turnstile_enabled" type="checkbox" name="turnstile_enabled" value="1" <?php echo !empty($turnstileEnabled) ? 'checked' : '' ?>>
+                <span><?php echo $e($t('admin.forms.turnstile_enabled')) ?></span>
+            </label>
+            <div class="form-grid form-grid--start">
+                <div>
+                    <label for="turnstile_site_key"><?php echo $e($t('admin.forms.turnstile_site_key')) ?></label>
+                    <input id="turnstile_site_key" name="turnstile_site_key" type="text" value="<?php echo $e($turnstileSiteKey ?? '') ?>" autocomplete="off" spellcheck="false">
+                </div>
+                <div>
+                    <label for="turnstile_secret_key"><?php echo $e($t('admin.forms.turnstile_secret_key')) ?></label>
+                    <input id="turnstile_secret_key" name="turnstile_secret_key" type="password" value="" autocomplete="new-password" placeholder="<?php echo !empty($turnstileHasSecret) ? $e($t('admin.forms.secret_unchanged')) : '' ?>">
+                </div>
+                <div class="form-grid__full">
+                    <p class="form-hint" style="margin:0"><?php echo $e($t('admin.forms.turnstile_secret_hint')) ?></p>
+                </div>
+            </div>
+        </div>
+
+        <p class="settings-main-actions">
             <button type="submit"><?php echo $e($t('admin.common.save')) ?></button>
-        </div>
-    </form>
-    <form method="post" action="<?php echo $e($basePath) ?>/admin/forms/test-mail" style="margin:.75rem 0 0">
-        <input type="hidden" name="_csrf" value="<?php echo $e($csrf) ?>">
-        <input type="hidden" name="notify_email" value="<?php echo $e($notifyEmail ?? '') ?>">
-        <button type="submit" class="btn-small"><?php echo $e($t('admin.forms.test_mail')) ?></button>
+        </p>
     </form>
 </div>
 

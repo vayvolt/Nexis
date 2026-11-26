@@ -16,6 +16,7 @@ final class ContactFormBlock extends AbstractCoreBlock
         private PublicUi $ui,
         private FormDefinitionStore $forms,
         private SiteRepository $sites,
+        private FormSpamProtection $spam,
     ) {
     }
 
@@ -121,8 +122,33 @@ final class ContactFormBlock extends AbstractCoreBlock
         foreach ($definition->fields as $field) {
             $html .= $this->renderField($field, $locale);
         }
+        if ($site instanceof Site) {
+            $html .= $this->renderSpamProtection($site);
+        }
         $html .= '<p><button type="submit">' . $this->e($submit) . '</button></p>';
         $html .= '</form></div>';
+
+        return $html;
+    }
+
+    private function renderSpamProtection(Site $site): string
+    {
+        $html = '';
+        if ($this->spam->honeypotEnabled($site->id)) {
+            $html .= '<div class="nx-form-honeypot" aria-hidden="true">';
+            foreach ($this->spam->honeypotLabeledFields($site->id) as $name => $label) {
+                $html .= '<label for="nx-hp-' . $this->e($name) . '">' . $this->e($label) . '</label>'
+                    . '<input type="text" name="' . $this->e($name) . '" id="nx-hp-' . $this->e($name) . '"'
+                    . ' value="" tabindex="-1" autocomplete="off">';
+            }
+            $html .= '</div>';
+        }
+        if ($this->spam->turnstileEnabled($site->id)) {
+            $siteKey = $this->spam->turnstileSiteKey($site->id);
+            $html .= '<div class="nx-form-turnstile">'
+                . '<div class="cf-turnstile" data-sitekey="' . $this->e($siteKey) . '" data-theme="auto"></div>'
+                . '</div>';
+        }
 
         return $html;
     }

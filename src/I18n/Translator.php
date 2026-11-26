@@ -15,6 +15,9 @@ final class Translator
     /** @var list<string> */
     private array $extraPaths = [];
 
+    /** @var list<string>|null Locales discovered from core `resources/lang/*.json` */
+    private static ?array $uiLocales = null;
+
     public function __construct(
         private string $langPath,
         private string $locale = 'de',
@@ -75,13 +78,52 @@ final class Translator
     }
 
     /**
-     * Locales that ship with core admin UI catalogues.
+     * Locales that ship with core admin UI catalogues (`resources/lang/*.json`).
+     * Call {@see discoverUiLocales()} at boot so newly added catalogues appear
+     * in the admin language switcher without a code change.
      *
      * @return list<string>
      */
     public static function supportedUiLocales(): array
     {
-        return ['de', 'en'];
+        return self::$uiLocales ?? ['de', 'en'];
+    }
+
+    /**
+     * Scan the core lang directory for top-level `*.json` catalogues.
+     * Order: `de`, `en`, then other codes alphabetically. Subdirectories
+     * (e.g. `install/`) are ignored.
+     */
+    public static function discoverUiLocales(string $langPath): void
+    {
+        $dir = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $langPath), DIRECTORY_SEPARATOR);
+        $found = [];
+        foreach (glob($dir . DIRECTORY_SEPARATOR . '*.json') ?: [] as $file) {
+            $code = basename((string) $file, '.json');
+            if (preg_match('/^[a-z]{2}(?:-[A-Za-z0-9]+)?$/', $code) === 1) {
+                $found[] = $code;
+            }
+        }
+        $found = array_values(array_unique($found));
+        usort(
+            $found,
+            static function (string $a, string $b): int {
+                $rank = static fn (string $c): int => match ($c) {
+                    'de' => 0,
+                    'en' => 1,
+                    default => 2,
+                };
+
+                return $rank($a) <=> $rank($b) ?: strcmp($a, $b);
+            },
+        );
+        self::$uiLocales = $found !== [] ? $found : ['de', 'en'];
+    }
+
+    /** @internal Reset discovery between tests. */
+    public static function resetSupportedUiLocalesForTests(): void
+    {
+        self::$uiLocales = null;
     }
 
     /**

@@ -7,8 +7,13 @@ namespace Nexis\Tests\Cache;
 use Nexis\Cache\DynamicPageTokens;
 use Nexis\I18n\PublicUi;
 use Nexis\I18n\Translator;
+use Nexis\Kernel\Config;
+use Nexis\Plugin\SettingsSchemaRegistry;
 use Nexis\Plugins\Forms\ContactFormBlock;
 use Nexis\Plugins\Forms\FormDefinitionStore;
+use Nexis\Plugins\Forms\FormSpamProtection;
+use Nexis\Security\SecretBox;
+use Nexis\Site\PdoSiteSettingsRepository;
 use Nexis\Site\SiteRepository;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -24,6 +29,8 @@ final class DynamicPageTokensTest extends TestCase
         require_once $dir . '/FormField.php';
         require_once $dir . '/FormDefinition.php';
         require_once $dir . '/FormDefinitionStore.php';
+        require_once $dir . '/FormMailNotifier.php';
+        require_once $dir . '/FormSpamProtection.php';
         require_once $dir . '/ContactFormBlock.php';
     }
 
@@ -94,10 +101,20 @@ final class DynamicPageTokensTest extends TestCase
         $sites = $this->createStub(SiteRepository::class);
         $sites->method('installed')->willReturn(null);
 
+        $_ENV['APP_KEY'] ??= bin2hex(random_bytes(32));
+        $spam = new FormSpamProtection(
+            new SettingsSchemaRegistry(),
+            new PdoSiteSettingsRepository(
+                new PDO('sqlite::memory:'),
+                new SecretBox(Config::load(sys_get_temp_dir())),
+            ),
+        );
+
         return new ContactFormBlock(
             new PublicUi($translator),
             new FormDefinitionStore(new PDO('sqlite::memory:')),
             $sites,
+            $spam,
         );
     }
 }

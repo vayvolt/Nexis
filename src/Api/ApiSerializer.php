@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace Nexis\Api;
 
 use DateTimeInterface;
+use Nexis\Auth\User;
 use Nexis\Builder\PageRevision;
+use Nexis\Content\Menu;
+use Nexis\Content\MenuItem;
 use Nexis\Content\Page;
+use Nexis\Content\TrashEntry;
 use Nexis\Media\MediaAsset;
+use Nexis\Media\MediaFolder;
 use Nexis\Site\Site;
 use Nexis\Site\SiteLocale;
 
@@ -40,7 +45,7 @@ final class ApiSerializer
     }
 
     /**
-     * @return array{id: string, path: string, slug: string, title: string, locale: string, type: string, publishedAt: ?string, updatedAt: ?string}
+     * @return array{id: string, path: string, slug: string, title: string, locale: string, type: string, parentId: ?string, publishedAt: ?string, updatedAt: ?string}
      */
     public static function page(Page $page): array
     {
@@ -51,6 +56,7 @@ final class ApiSerializer
             'title' => $page->title,
             'locale' => $page->locale,
             'type' => $page->type,
+            'parentId' => $page->parentId?->value,
             'publishedAt' => self::date($page->publishedAt),
             'updatedAt' => self::date($page->updatedAt),
         ];
@@ -107,6 +113,35 @@ final class ApiSerializer
         }
 
         return $payload;
+    }
+
+    /**
+     * One translation group of the page trash. `id` is the primary entry the
+     * `restore` / `purge` endpoints take; the whole group follows it.
+     *
+     * @param array{groupId: string, primary: TrashEntry, byLocale: array<string, TrashEntry>} $group
+     * @return array<string, mixed>
+     */
+    public static function trashGroup(array $group): array
+    {
+        return [
+            'groupId' => $group['groupId'],
+            'id' => $group['primary']->page->id->value,
+            'locale' => $group['primary']->page->locale,
+            'title' => $group['primary']->page->title,
+            'path' => $group['primary']->restorePath ?? $group['primary']->page->path,
+            'type' => $group['primary']->page->type,
+            'deletedAt' => self::date($group['primary']->deletedAt),
+            'locales' => array_values(array_map(
+                static fn (TrashEntry $entry): array => [
+                    'id' => $entry->page->id->value,
+                    'locale' => $entry->page->locale,
+                    'title' => $entry->page->title,
+                    'path' => $entry->restorePath ?? $entry->page->path,
+                ],
+                $group['byLocale'],
+            )),
+        ];
     }
 
     /**
@@ -210,6 +245,60 @@ final class ApiSerializer
     /**
      * @return array<string, mixed>
      */
+    public static function mediaFolder(MediaFolder $folder): array
+    {
+        return [
+            'id' => $folder->id->value,
+            'name' => $folder->name,
+            'sortOrder' => $folder->sortOrder,
+            'createdAt' => self::date($folder->createdAt),
+        ];
+    }
+
+    /**
+     * Menu of one handle and locale. `items` is the flat list the `PUT /menus`
+     * body takes: `parent` is the index of the parent row (`null` for roots).
+     *
+     * @param list<MenuItem> $tree Root items with their children, as MenuRepository::itemsFor returns them
+     * @return array<string, mixed>
+     */
+    public static function menu(Menu $menu, array $tree): array
+    {
+        $items = [];
+        foreach ($tree as $root) {
+            $parentIndex = count($items);
+            $items[] = self::menuItem($root, null);
+            foreach ($root->children as $child) {
+                $items[] = self::menuItem($child, $parentIndex);
+            }
+        }
+
+        return [
+            'id' => $menu->id->value,
+            'handle' => $menu->handle,
+            'name' => $menu->name,
+            'locale' => $menu->locale,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function menuItem(MenuItem $item, ?int $parent): array
+    {
+        return [
+            'id' => $item->id,
+            'label' => $item->label,
+            'pageId' => $item->pageId?->value,
+            'url' => $item->url,
+            'parent' => $parent,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public static function token(ApiToken $token): array
     {
         return [
@@ -223,6 +312,63 @@ final class ApiSerializer
             'revokedAt' => self::date($token->revokedAt),
             'createdAt' => self::date($token->createdAt),
         ];
+    }
+
+    /**
+     * Site member as returned by UserRepository::listMembers. Never exposes
+     * password hash or TOTP secret.
+     *
+     * @param array{user: User, role_id: string, role_name: string, role_slug: string} $member
+     * @return array{id: string, name: string, email: string, isPlatformAdmin: bool, roles: list<array{id: string, slug: string, name: string}>}
+     */
+    public static function user(array $member): array
+    {
+        $user = $member['user'];
+        $roles = [];
+        if ($member['role_id'] !== '') {
+            $roles[] = [
+                'id' => $member['role_id'],
+                'slug' => $member['role_slug'],
+                'name' => $member['role_name'],
+            ];
+        }
+
+        return [
+            'id' => $user->id->value,
+            'name' => $user->displayName,
+            'email' => $user->email,
+            'isPlatformAdmin' => $user->isPlatformAdmin,
+            'roles' => $roles,
+        ];
+    }
+
+    /**
+     * Open invite row from PdoUserInviteRepository::listOpen. The accept URL
+     * carries the secret token, so it is only added by the caller on creation.
+     *
+     * @param array{id: string, email: string, display_name: string, role_id: string, expires_at: string, created_at: string} $invite
+     * @param array{id: string, slug: string, name: string}|null $role
+     * @return array{id: string, email: string, name: string, role: ?array{id: string, slug: string, name: string}, expiresAt: ?string, createdAt: ?string}
+     */
+    public static function invite(array $invite, ?array $role): array
+    {
+        return [
+            'id' => $invite['id'],
+            'email' => $invite['email'],
+            'name' => $invite['display_name'],
+            'role' => $role,
+            'expiresAt' => self::utcString($invite['expires_at']),
+            'createdAt' => self::utcString($invite['created_at']),
+        ];
+    }
+
+    private static function utcString(string $value): ?string
+    {
+        try {
+            return self::date(new \DateTimeImmutable($value, new \DateTimeZone('UTC')));
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public static function date(?DateTimeInterface $value): ?string

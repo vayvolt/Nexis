@@ -30,10 +30,13 @@ final class MediaServeController
 
     public function __invoke(ServerRequestInterface $request): ResponseInterface
     {
-        try {
-            $site = $this->sites->installed();
-        } catch (PDOException) {
-            $site = null;
+        $site = $request->getAttribute('site');
+        if (!$site instanceof Site) {
+            try {
+                $site = $this->sites->installed();
+            } catch (PDOException) {
+                $site = null;
+            }
         }
         if (!$site instanceof Site) {
             return $this->notFound($request);
@@ -60,23 +63,75 @@ final class MediaServeController
                 return $this->notFound($request);
             }
             try {
-                $binary = $this->library->readVariant($variant);
+                $path = $this->library->pathForVariant($variant);
             } catch (RuntimeException) {
                 return $this->notFound($request);
             }
 
-            return $this->responses->file($binary, $variant->mime)
-                ->withHeader('Cache-Control', 'public, max-age=86400');
+            // Variants are immutable per handle once generated — cache longer than originals.
+            return $this->fileResponse($request, $path, $variant->mime, 604800);
         }
 
         try {
-            $binary = $this->library->read($asset);
+            $path = $this->library->pathForAsset($asset);
         } catch (RuntimeException) {
             return $this->notFound($request);
         }
 
-        return $this->responses->file($binary, $asset->mime)
-            ->withHeader('Cache-Control', 'public, max-age=86400');
+        return $this->fileResponse($request, $path, $asset->mime, 86400);
+    }
+
+    private function fileResponse(
+        ServerRequestInterface $request,
+        string $path,
+        string $mime,
+        int $maxAge,
+    ): ResponseInterface {
+        $mtime = @filemtime($path);
+        $size = @filesize($path);
+        $etag = '"' . hash('sha256', $path . '|' . (string) $mtime . '|' . (string) $size) . '"';
+
+        $inm = trim((string) ($request->getHeaderLine('If-None-Match') ?: ''));
+        if ($inm !== '' && $this->etagMatches($inm, $etag)) {
+            return $this->responses->empty(304)
+                ->withHeader('ETag', $etag)
+                ->withHeader('Cache-Control', 'public, max-age=' . $maxAge);
+        }
+
+        if ($mtime !== false) {
+            $ims = trim((string) ($request->getHeaderLine('If-Modified-Since') ?: ''));
+            if ($ims !== '') {
+                $since = strtotime($ims);
+                if ($since !== false && $mtime <= $since) {
+                    return $this->responses->empty(304)
+                        ->withHeader('ETag', $etag)
+                        ->withHeader('Cache-Control', 'public, max-age=' . $maxAge)
+                        ->withHeader('Last-Modified', gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+                }
+            }
+        }
+
+        $response = $this->responses->fileStream($path, $mime)
+            ->withHeader('Cache-Control', 'public, max-age=' . $maxAge)
+            ->withHeader('ETag', $etag);
+
+        if ($mtime !== false) {
+            $response = $response->withHeader('Last-Modified', gmdate('D, d M Y H:i:s', $mtime) . ' GMT');
+        }
+
+        return $response;
+    }
+
+    private function etagMatches(string $ifNoneMatch, string $etag): bool
+    {
+        foreach (explode(',', $ifNoneMatch) as $part) {
+            $candidate = trim($part);
+            if ($candidate === '*' || $candidate === $etag || $candidate === 'W/' . $etag) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function notFound(ServerRequestInterface $request): ResponseInterface

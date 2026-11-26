@@ -73,10 +73,10 @@
         .admin-nav-drop__panel a { display: block; width: 100%; padding: .45rem .65rem; border-radius: 5px; }
         .admin-search-trigger {
             display: inline-flex; align-items: center; gap: .45rem;
-            margin-left: .25rem; padding: .4rem .7rem;
+            margin-left: .25rem; box-sizing: border-box; min-height: 2.15rem; padding: .35rem .7rem;
             border: 1px solid var(--line); border-radius: 7px;
-            background: #fafaf9; color: var(--muted); font: inherit; font-size: .85rem; font-weight: 600;
-            cursor: pointer; white-space: nowrap;
+            background: #fafaf9; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 600;
+            cursor: pointer; white-space: nowrap; line-height: 1;
         }
         .admin-search-trigger:hover { color: var(--accent); background: #fff; }
         .admin-search-trigger kbd {
@@ -110,25 +110,44 @@
         .admin-search__label { font-weight: 600; }
         .admin-search__meta { font-size: .8rem; color: var(--muted); }
         .admin-user { display: flex; gap: .55rem; align-items: center; margin-left: auto; flex-wrap: wrap; }
-        .admin-locale {
-            display: inline-flex; align-items: center; gap: .15rem;
-            padding: .15rem; border: 1px solid var(--line); border-radius: 7px; background: #fafaf9;
+        .ui-locale-menu { position: relative; }
+        .ui-locale-menu__details { position: relative; }
+        .ui-locale-menu__details > summary {
+            list-style: none; display: inline-flex; align-items: center; gap: .4rem;
+            box-sizing: border-box; min-height: 2.15rem; padding: .35rem .7rem;
+            border: 1px solid var(--line); border-radius: 7px;
+            background: #fafaf9; color: var(--ink); font-size: .8rem; font-weight: 700;
+            letter-spacing: .04em; text-transform: uppercase; cursor: pointer; user-select: none; line-height: 1;
         }
-        .admin-locale a,
-        .admin-locale strong {
-            display: inline-flex; align-items: center; justify-content: center;
-            min-width: 2.1rem; padding: .25rem .45rem; border-radius: 5px;
-            text-decoration: none; font-size: .75rem; font-weight: 700; letter-spacing: .02em;
-            color: var(--muted); text-transform: uppercase;
+        .ui-locale-menu__details > summary::-webkit-details-marker { display: none; }
+        .ui-locale-menu__details[open] > summary { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: #fff; }
+        .ui-locale-menu__caret {
+            display: inline-block; width: .35rem; height: .35rem;
+            border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+            transform: rotate(45deg) translateY(-.08rem); opacity: .65;
         }
-        .admin-locale a:hover { color: var(--accent); background: #fff; text-decoration: none; }
-        .admin-locale strong {
-            color: var(--accent); background: #fff; box-shadow: 0 0 0 1px var(--line);
+        .ui-locale-menu__list {
+            position: absolute; top: calc(100% + .35rem); right: 0; z-index: 80;
+            min-width: 8.5rem; max-height: min(18rem, 70vh); overflow: auto;
+            display: flex; flex-direction: column; gap: .1rem; padding: .35rem; margin: 0;
+            background: #fff; border: 1px solid var(--line); border-radius: 8px;
+            box-shadow: 0 12px 28px rgba(28, 25, 23, .12);
         }
+        .ui-locale-menu__list a {
+            display: block; padding: .45rem .65rem; border-radius: 5px;
+            font-size: .8rem; font-weight: 650; text-decoration: none; color: var(--ink); white-space: nowrap; line-height: 1.2;
+        }
+        .ui-locale-menu__list a:hover { background: #f5f5f4; text-decoration: none; }
+        .ui-locale-menu__list a.is-active,
+        .ui-locale-menu__list a[aria-current="true"] { background: var(--accent); color: #fff; }
+        .ui-locale-menu__list a.is-active:hover,
+        .ui-locale-menu__list a[aria-current="true"]:hover { color: #fff; background: color-mix(in srgb, var(--accent) 88%, #000); }
         .admin-user__name {
             font-size: .875rem; color: var(--muted); max-width: 8rem;
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            text-decoration: none;
         }
+        a.admin-user__name:hover { color: var(--accent); text-decoration: underline; }
         .admin-nav-shell {
             flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem;
         }
@@ -252,6 +271,10 @@
         .locale-tabs__panel > .row:first-child label,
         .row > * > label:first-child { margin-top: 0; }
         label.check-label { display: flex; align-items: center; gap: .5rem; font-weight: 600; margin: 0 0 1rem; cursor: pointer; }
+        .form-section > .check-label { margin: 0 0 .4rem; }
+        .form-section > .check-label + .form-grid,
+        .form-section > .check-label + label { margin-top: 0; }
+        .form-section > .check-label + label { display: block; }
         label.check-label input[type="checkbox"] { width: auto; margin: 0; flex: 0 0 auto; }
         input[type="checkbox"] { width: auto; }
         /* Dynamic field flow: full card width, fields wrap as columns allow */
@@ -259,11 +282,20 @@
             display: grid;
             grid-template-columns: 1fr;
             gap: .75rem 1rem;
-            align-items: end;
+            align-items: start;
         }
+        .form-grid--start { align-items: start; }
         @media (min-width: 40rem) {
             .form-grid {
                 grid-template-columns: repeat(auto-fill, minmax(var(--admin-field-min), 1fr));
+            }
+            .form-grid--3 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (min-width: 56rem) {
+            .form-grid--3 {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
             }
         }
         @media (min-width: 64rem) {
@@ -275,6 +307,13 @@
         .form-grid label { margin-top: 0; }
         .form-grid__full { grid-column: 1 / -1; }
         .form-grid__full label:not(.check-label) { margin-top: 0; }
+        .form-grid .muted {
+            margin: .35rem 0 0;
+            font-size: .85rem;
+        }
+        .form-grid + .muted {
+            margin-top: .75rem;
+        }
         .locale-tabs__panel > .form-grid { margin-top: .15rem; }
         .locale-tabs__panel > .muted + .form-grid { margin-top: .35rem; }
         .locale-tabs__panel > .muted {
@@ -325,7 +364,13 @@
         .settings-hosts { margin-top: 1rem; }
         .settings-hosts > .muted { margin: 0 0 .35rem; }
         .settings-main-actions,
-        .theme-design-actions { margin: 1.1rem 0 0; }
+        .theme-design-actions {
+            margin: 1.1rem 0 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+            align-items: center;
+        }
         select {
             appearance: none;
             background-image:
@@ -722,7 +767,7 @@ if (isset($user) && $cmsUpdateBanner !== null && ($cmsUpdateBanner['latest'] ?? 
     <div class="admin-update-banner" role="status">
         <span><?php echo $e($t('admin.about.update_available', ['version' => (string) $cmsUpdateBanner['latest']])) ?></span>
         <span class="admin-update-banner__sep" aria-hidden="true">|</span>
-        <a href="<?php echo $e($basePath ?? '') ?>/admin/about"><?php echo $e($t('admin.update_banner.open')) ?></a>
+        <a href="<?php echo $e($basePath ?? '') ?>/admin/update"><?php echo $e($t('admin.update_banner.open')) ?></a>
         <?php if (($cmsUpdateBanner['downloadUrl'] ?? '') !== ''): ?>
             <span class="admin-update-banner__sep" aria-hidden="true">|</span>
             <a href="<?php echo $e((string) $cmsUpdateBanner['downloadUrl']) ?>" rel="noopener" target="_blank"><?php echo $e($t('admin.about.update_download')) ?></a>
@@ -750,12 +795,11 @@ if (isset($user) && $cmsUpdateBanner !== null && ($cmsUpdateBanner['latest'] ?? 
         <?php
         $uiLocale = (string) ($uiLocale ?? $user->uiLocale ?? 'de');
         $uiReturn = (string) ($_SERVER['REQUEST_URI'] ?? (($basePath ?? '') . '/admin'));
-        $uiLocales = \Nexis\I18n\Translator::supportedUiLocales();
         $activeAdminNav = (string) ($activeAdminNav ?? '');
         $navClass = static function (string $key) use ($activeAdminNav): string {
             return $activeAdminNav === $key ? ' class="is-active"' : '';
         };
-        $systemOpen = in_array($activeAdminNav, ['users', 'roles', 'plugins', 'audit', 'mail', 'logs', 'health', 'webhooks', 'api_tokens', 'export', 'backups', 'security', 'about'], true);
+        $systemOpen = in_array($activeAdminNav, ['users', 'roles', 'plugins', 'audit', 'mail', 'logs', 'health', 'webhooks', 'api_tokens', 'export', 'backups', 'security', 'update', 'about'], true);
         ?>
         <div class="admin-nav-shell" data-admin-nav>
             <button type="button" class="admin-nav-burger" data-admin-nav-toggle aria-expanded="false" aria-controls="admin-main-nav">
@@ -797,6 +841,7 @@ if (isset($user) && $cmsUpdateBanner !== null && ($cmsUpdateBanner['latest'] ?? 
                         <a href="<?php echo $e($basePath) ?>/admin/export"<?php echo $navClass('export') ?>><?php echo $e($t('admin.nav.export')) ?></a>
                         <a href="<?php echo $e($basePath) ?>/admin/backups"<?php echo $navClass('backups') ?>><?php echo $e($t('admin.nav.backups')) ?></a>
                         <a href="<?php echo $e($basePath) ?>/admin/security"<?php echo $navClass('security') ?>><?php echo $e($t('admin.nav.security')) ?></a>
+                        <a href="<?php echo $e($basePath) ?>/admin/update"<?php echo $navClass('update') ?>><?php echo $e($t('admin.nav.update')) ?></a>
                         <a href="<?php echo $e($basePath) ?>/admin/about"<?php echo $navClass('about') ?>><?php echo $e($t('admin.nav.about')) ?></a>
                     </div>
                 </details>
@@ -814,16 +859,16 @@ if (isset($user) && $cmsUpdateBanner !== null && ($cmsUpdateBanner['latest'] ?? 
             <kbd>Ctrl K</kbd>
         </button>
         <div class="admin-user">
-            <div class="admin-locale" role="navigation" aria-label="<?php echo $e($t('admin.ui_locale')) ?>">
-                <?php foreach ($uiLocales as $code): ?>
-                    <?php if ($code === $uiLocale): ?>
-                        <strong><?php echo $e($code) ?></strong>
-                    <?php else: ?>
-                        <a href="<?php echo $e($basePath) ?>/admin/ui-locale?locale=<?php echo $e($code) ?>&amp;return=<?php echo $e(rawurlencode($uiReturn)) ?>"><?php echo $e($code) ?></a>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </div>
-            <span class="admin-user__name" title="<?php echo $e($user->displayName) ?>"><?php echo $e($user->displayName) ?></span>
+            <?php
+            $localeMenuCurrent = $uiLocale;
+            $localeMenuAria = $t('admin.ui_locale');
+            $localeMenuHref = static function (string $code) use ($basePath, $uiReturn): string {
+                return $basePath . '/admin/ui-locale?locale=' . rawurlencode($code)
+                    . '&return=' . rawurlencode($uiReturn);
+            };
+            require dirname(__DIR__) . '/partials/ui-locale-menu.php';
+            ?>
+            <a class="admin-user__name" href="<?php echo $e($basePath) ?>/account" title="<?php echo $e($t('account.dashboard.profile_title')) ?>"><?php echo $e($user->displayName) ?></a>
             <form method="post" action="<?php echo $e($basePath) ?>/admin/logout" style="margin:0">
                 <input type="hidden" name="_csrf" value="<?php echo $e($csrf) ?>">
                 <button type="submit" class="btn-small"><?php echo $e($t('admin.logout')) ?></button>

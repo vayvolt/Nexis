@@ -36,7 +36,16 @@
     {% endif %}
     {{ slot('theme.head') }}
 </head>
-<body class="theme-shell theme-atelier layout-nav-{{ layout.navPosition|default('right') }} layout-footer-{{ layout.footerPosition|default('split') }}{% if layout.logoInNav|default(false) %} layout-logo-nav{% endif %}">
+<body class="theme-shell{% if layout.motion.backTop ?? true %} theme-shell--back-top{% endif %}{% if layout.motion.footerReveal ?? false %} theme-shell--footer-reveal{% endif %} theme-atelier layout-nav-{{ layout.navPosition|default('right') }} layout-footer-{{ layout.footerPosition|default('split') }}{% if layout.logoInNav|default(false) %} layout-logo-nav{% endif %}"
+  data-motion-reveals="{{ (layout.motion.reveals ?? true) ? 'on' : 'off' }}"
+  data-motion-hover="{{ (layout.motion.hover ?? true) ? 'on' : 'off' }}"
+  data-motion-scrolled="{{ (layout.motion.scrolledHeader ?? true) ? 'on' : 'off' }}"
+  data-motion-smooth="{{ (layout.motion.smoothScroll ?? true) ? 'on' : 'off' }}"
+  data-motion-header-glass="{{ (layout.motion.headerGlass ?? true) ? 'on' : 'off' }}"
+  data-motion-nav-underline="{{ (layout.motion.navUnderline ?? true) ? 'on' : 'off' }}"
+  data-motion-hero="{{ (layout.motion.heroEntrance ?? true) ? 'on' : 'off' }}"
+  data-motion-progress="{{ (layout.motion.readingProgress ?? false) ? 'on' : 'off' }}"
+>
 <a class="skip-link" href="#main-content">{{ themeUi.skipToContent|default('Skip to content') }}</a>
 <header class="theme-header">
     <a class="theme-brand" href="{{ homeUrl }}">

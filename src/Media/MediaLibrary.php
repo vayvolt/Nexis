@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nexis\Media;
 
 use Nexis\Event\EventDispatcher;
+use Nexis\Event\MediaDeleted;
 use Nexis\Event\MediaUploaded;
 use Nexis\Site\SiteId;
 use Nexis\Support\Uuid;
@@ -19,6 +20,7 @@ final class MediaLibrary
         'image/jpeg' => 'jpg',
         'image/gif' => 'gif',
         'image/webp' => 'webp',
+        'image/svg+xml' => 'svg',
         'application/pdf' => 'pdf',
     ];
 
@@ -48,22 +50,8 @@ final class MediaLibrary
             throw new InvalidArgumentException('media.too_large');
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->buffer($binary);
-        if (!is_string($mime) || !isset(self::ALLOWED[$mime])) {
-            throw new InvalidArgumentException('media.type');
-        }
-
-        if (str_starts_with($mime, 'image/')) {
-            $size = @getimagesizefromstring($binary);
-            if (!is_array($size)) {
-                throw new InvalidArgumentException('media.type');
-            }
-            $pixels = (int) $size[0] * (int) $size[1];
-            if ($pixels > $this->maxPixels) {
-                throw new InvalidArgumentException('media.too_many_pixels');
-            }
-        }
+        $mime = $this->detectMime($binary);
+        $this->assertImageConstraints($mime, $binary);
 
         $altText = trim($altText);
         if (str_starts_with($mime, 'image/') && $altText === '') {
@@ -88,13 +76,7 @@ final class MediaLibrary
 
         $absolute = $this->storagePath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
         $stored = $this->persistSafely($mime, $binary, $absolute);
-        $width = null;
-        $height = null;
-        $size = getimagesize($absolute);
-        if (is_array($size)) {
-            $width = $size[0];
-            $height = $size[1];
-        }
+        [$width, $height] = $this->readDimensions($mime, $absolute);
 
         $asset = new MediaAsset(
             $id,
@@ -142,22 +124,8 @@ final class MediaLibrary
             throw new InvalidArgumentException('media.too_large');
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->buffer($binary);
-        if (!is_string($mime) || !isset(self::ALLOWED[$mime])) {
-            throw new InvalidArgumentException('media.type');
-        }
-
-        if (str_starts_with($mime, 'image/')) {
-            $size = @getimagesizefromstring($binary);
-            if (!is_array($size)) {
-                throw new InvalidArgumentException('media.type');
-            }
-            $pixels = (int) $size[0] * (int) $size[1];
-            if ($pixels > $this->maxPixels) {
-                throw new InvalidArgumentException('media.too_many_pixels');
-            }
-        }
+        $mime = $this->detectMime($binary);
+        $this->assertImageConstraints($mime, $binary);
 
         $altText = trim($altText);
         if (str_starts_with($mime, 'image/') && $altText === '') {
@@ -181,13 +149,7 @@ final class MediaLibrary
 
         $absolute = $this->storagePath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
         $stored = $this->persistSafely($mime, $binary, $absolute);
-        $width = null;
-        $height = null;
-        $size = getimagesize($absolute);
-        if (is_array($size)) {
-            $width = $size[0];
-            $height = $size[1];
-        }
+        [$width, $height] = $this->readDimensions($mime, $absolute);
 
         $asset = new MediaAsset(
             $id,
@@ -225,22 +187,8 @@ final class MediaLibrary
             throw new InvalidArgumentException('media.too_large');
         }
 
-        $finfo = new \finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->buffer($binary);
-        if (!is_string($mime) || !isset(self::ALLOWED[$mime])) {
-            throw new InvalidArgumentException('media.type');
-        }
-
-        if (str_starts_with($mime, 'image/')) {
-            $size = @getimagesizefromstring($binary);
-            if (!is_array($size)) {
-                throw new InvalidArgumentException('media.type');
-            }
-            $pixels = (int) $size[0] * (int) $size[1];
-            if ($pixels > $this->maxPixels) {
-                throw new InvalidArgumentException('media.too_many_pixels');
-            }
-        }
+        $mime = $this->detectMime($binary);
+        $this->assertImageConstraints($mime, $binary);
 
         $altText = trim($altText);
         if (str_starts_with($mime, 'image/') && $altText === '') {
@@ -276,13 +224,7 @@ final class MediaLibrary
 
         $absolute = $this->storagePath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
         $stored = $this->persistSafely($mime, $binary, $absolute);
-        $width = null;
-        $height = null;
-        $size = getimagesize($absolute);
-        if (is_array($size)) {
-            $width = $size[0];
-            $height = $size[1];
-        }
+        [$width, $height] = $this->readDimensions($mime, $absolute);
 
         $asset = new MediaAsset(
             $existing->id,
@@ -380,6 +322,13 @@ final class MediaLibrary
         if (is_file($absolute)) {
             @unlink($absolute);
         }
+        $this->events?->dispatch(new MediaDeleted(
+            $asset->siteId,
+            $asset->id,
+            $asset->mime,
+            $asset->diskKey,
+            $asset->originalName,
+        ));
 
         return true;
     }
@@ -392,6 +341,28 @@ final class MediaLibrary
     public function readVariant(MediaVariant $variant): string
     {
         return $this->readDiskKey($variant->diskKey);
+    }
+
+    /** Absolute filesystem path for streaming without buffering into PHP memory. */
+    public function pathForAsset(MediaAsset $asset): string
+    {
+        $absolute = $this->absolutePath($asset->diskKey);
+        if (!is_file($absolute)) {
+            throw new RuntimeException('media.missing');
+        }
+
+        return $absolute;
+    }
+
+    /** Absolute filesystem path for a variant (thumb/webp). */
+    public function pathForVariant(MediaVariant $variant): string
+    {
+        $absolute = $this->absolutePath($variant->diskKey);
+        if (!is_file($absolute)) {
+            throw new RuntimeException('media.missing');
+        }
+
+        return $absolute;
     }
 
     public function regenerateVariants(MediaAsset $asset): void
@@ -422,9 +393,58 @@ final class MediaLibrary
         return $this->storagePath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $diskKey);
     }
 
+    private function detectMime(string $binary): string
+    {
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->buffer($binary);
+        if (!is_string($mime)) {
+            throw new InvalidArgumentException('media.type');
+        }
+        if (isset(self::ALLOWED[$mime])) {
+            return $mime;
+        }
+        if (in_array($mime, ['text/xml', 'application/xml', 'text/plain', 'text/html', 'image/svg'], true)
+            && SvgSanitizer::looksLikeSvg($binary)) {
+            return 'image/svg+xml';
+        }
+
+        throw new InvalidArgumentException('media.type');
+    }
+
+    private function assertImageConstraints(string $mime, string $binary): void
+    {
+        if (!str_starts_with($mime, 'image/') || $mime === 'image/svg+xml') {
+            return;
+        }
+        $size = @getimagesizefromstring($binary);
+        if (!is_array($size)) {
+            throw new InvalidArgumentException('media.type');
+        }
+        $pixels = (int) $size[0] * (int) $size[1];
+        if ($pixels > $this->maxPixels) {
+            throw new InvalidArgumentException('media.too_many_pixels');
+        }
+    }
+
+    /**
+     * @return array{0: ?int, 1: ?int}
+     */
+    private function readDimensions(string $mime, string $absolute): array
+    {
+        if ($mime === 'image/svg+xml' || $mime === 'application/pdf') {
+            return [null, null];
+        }
+        $size = @getimagesize($absolute);
+        if (!is_array($size)) {
+            return [null, null];
+        }
+
+        return [(int) $size[0], (int) $size[1]];
+    }
+
     private function generateVariants(MediaAsset $asset, string $absoluteOriginal): void
     {
-        if (!$asset->isImage()) {
+        if (!$asset->isImage() || $asset->mime === 'image/svg+xml') {
             return;
         }
         $image = @imagecreatefromstring((string) file_get_contents($absoluteOriginal));
@@ -498,6 +518,12 @@ final class MediaLibrary
             file_put_contents($absolute, $binary);
 
             return $binary;
+        }
+        if ($mime === 'image/svg+xml') {
+            $clean = SvgSanitizer::sanitize($binary);
+            file_put_contents($absolute, $clean);
+
+            return $clean;
         }
 
         $image = @imagecreatefromstring($binary);

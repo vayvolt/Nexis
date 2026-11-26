@@ -18,49 +18,15 @@ final class DefaultSiteContent
     ) {
     }
 
-    /**
-     * @return list<array{slug: string, titles: array<string, string>, descriptions: array<string, string>}>
-     */
-    public static function demoServices(): array
-    {
-        return [
-            [
-                'slug' => 'beratung',
-                'titles' => ['de' => 'Beratung', 'en' => 'Consultation'],
-                'descriptions' => [
-                    'de' => 'Persönliche Beratung zu Ihrem Anliegen.',
-                    'en' => 'Personal advice for your request.',
-                ],
-            ],
-            [
-                'slug' => 'service',
-                'titles' => ['de' => 'Service', 'en' => 'Service'],
-                'descriptions' => [
-                    'de' => 'Wartung und Instandhaltung nach Absprache.',
-                    'en' => 'Maintenance by arrangement.',
-                ],
-            ],
-            [
-                'slug' => 'reparatur',
-                'titles' => ['de' => 'Reparatur', 'en' => 'Repair'],
-                'descriptions' => [
-                    'de' => 'Reparaturen und Instandsetzung.',
-                    'en' => 'Repairs and restoration.',
-                ],
-            ],
-        ];
-    }
-
     /** @return array<string, mixed> */
     public function homeDocument(
         string $basePath,
-        bool $withWorkshop,
         bool $withForms,
         string $aboutPath = '/de/kontakt',
         string $locale = 'de',
     ): array {
         if ($locale === 'en') {
-            return $this->homeDocumentEn($basePath, $withWorkshop, $withForms, $aboutPath);
+            return $this->homeDocumentEn($basePath, $withForms, $aboutPath);
         }
 
         $bp = rtrim($basePath, '/');
@@ -137,16 +103,6 @@ final class DefaultSiteContent
             ),
         ];
 
-        if ($withWorkshop) {
-            $children[] = $this->heading('Nächste Schritte', 2);
-            $children[] = $this->text(
-                'Mit dem Workshop-Plugin können Sie Leistungen und Aufträge abbilden. '
-                . 'Die Demo-Einträge lassen sich jederzeit ersetzen.',
-            );
-            $children[] = $this->button('Leistungen ansehen', $bp . '/de/leistungen');
-            $children[] = $this->button('Auftrag anmelden', $bp . '/de/auftrag', 'secondary');
-        }
-
         $children[] = $this->heading('Bereit für Ihre Inhalte', 2);
         $children[] = $this->text(
             'Ersetzen Sie diesen Abschnitt durch Ihre Botschaft — und verknüpfen Sie die Buttons mit Ihren Seiten.',
@@ -154,7 +110,7 @@ final class DefaultSiteContent
         $children[] = $this->button(
             $withForms ? 'Über uns & Kontakt' : 'Impressum',
             $aboutHref,
-            $withWorkshop ? 'secondary' : 'primary',
+            'primary',
         );
         if ($withForms) {
             $children[] = $this->button('Impressum', $bp . '/de/impressum', 'secondary');
@@ -166,7 +122,6 @@ final class DefaultSiteContent
     /** @return array<string, mixed> */
     private function homeDocumentEn(
         string $basePath,
-        bool $withWorkshop,
         bool $withForms,
         string $aboutPath,
     ): array {
@@ -242,16 +197,6 @@ final class DefaultSiteContent
             ),
         ];
 
-        if ($withWorkshop) {
-            $children[] = $this->heading('Next steps', 2);
-            $children[] = $this->text(
-                'With the workshop plugin you can offer services and bookings. '
-                . 'Demo entries can be replaced any time.',
-            );
-            $children[] = $this->button('View services', $bp . '/en/services');
-            $children[] = $this->button('Book a job', $bp . '/en/request', 'secondary');
-        }
-
         $children[] = $this->heading('Ready for your content', 2);
         $children[] = $this->text(
             'Replace this section with your message — and link the buttons to your pages.',
@@ -259,7 +204,7 @@ final class DefaultSiteContent
         $children[] = $this->button(
             $withForms ? 'About & contact' : 'Legal notice',
             $aboutHref,
-            $withWorkshop ? 'secondary' : 'primary',
+            'primary',
         );
         if ($withForms) {
             $children[] = $this->button('Legal notice', $bp . '/en/imprint', 'secondary');
@@ -306,66 +251,6 @@ final class DefaultSiteContent
         }
 
         return $this->document(...$children);
-    }
-
-    /** @return array<string, mixed> */
-    public function servicesPageDocument(bool $withWorkshopBlock, string $locale = 'de'): array
-    {
-        if ($locale === 'en') {
-            $children = [
-                $this->heading('Services', 1),
-                $this->text('Introduce your services here. Demo entries can be replaced in the admin.'),
-            ];
-            if ($withWorkshopBlock) {
-                $children[] = $this->workshopServices('Services', 'No services available.');
-            } else {
-                $lines = [];
-                foreach (self::demoServices() as $service) {
-                    $lines[] = '• ' . $service['titles']['en'] . ' – ' . $service['descriptions']['en'];
-                }
-                $children[] = $this->text(implode("\n", $lines));
-            }
-
-            return $this->document(...$children);
-        }
-
-        $children = [
-            $this->heading('Leistungen', 1),
-            $this->text('Hier können Sie Ihre Leistungen vorstellen. Die Demo-Einträge lassen sich im Admin ersetzen.'),
-        ];
-        if ($withWorkshopBlock) {
-            $children[] = $this->workshopServices();
-        } else {
-            $lines = [];
-            foreach (self::demoServices() as $service) {
-                $lines[] = '• ' . $service['titles']['de'] . ' – ' . $service['descriptions']['de'];
-            }
-            $children[] = $this->text(implode("\n", $lines));
-        }
-
-        return $this->document(...$children);
-    }
-
-    /** @return array<string, mixed> */
-    public function orderDocument(string $locale = 'de'): array
-    {
-        if ($locale === 'en') {
-            return $this->document(
-                $this->heading('Book a job', 1),
-                $this->text('Describe your request — we will follow up with the next step.'),
-                $this->workshopRequest(
-                    'Book a job',
-                    'Sign in to your customer account and describe your request.',
-                    'Submit order',
-                ),
-            );
-        }
-
-        return $this->document(
-            $this->heading('Auftrag anmelden', 1),
-            $this->text('Schildern Sie Ihr Anliegen – wir melden uns mit dem nächsten Schritt.'),
-            $this->workshopRequest(),
-        );
     }
 
     /** @return array<string, mixed> */
@@ -645,38 +530,4 @@ final class DefaultSiteContent
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function workshopServices(
-        string $heading = 'Unsere Leistungen',
-        string $emptyText = 'Aktuell keine Leistungen eingetragen.',
-    ): array {
-        return [
-            'id' => Uuid::v7(),
-            'type' => 'nexis/workshop/services',
-            'props' => [
-                'heading' => $heading,
-                'limit' => 12,
-                'showPrice' => true,
-                'emptyText' => $emptyText,
-            ],
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function workshopRequest(
-        string $heading = 'Auftrag anmelden',
-        string $intro = 'Melden Sie sich in Ihrem Kundenkonto an und beschreiben Sie Ihr Anliegen.',
-        string $submitLabel = 'Auftrag absenden',
-    ): array {
-        return [
-            'id' => Uuid::v7(),
-            'type' => 'nexis/workshop/request',
-            'props' => [
-                'heading' => $heading,
-                'intro' => $intro,
-                'submitLabel' => $submitLabel,
-                'serviceId' => '',
-            ],
-        ];
-    }
 }

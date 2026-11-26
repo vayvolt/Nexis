@@ -56,29 +56,7 @@ final class SubmissionsController
         $q = trim(RequestInput::query($request, 'q'));
         $viewId = trim(RequestInput::query($request, 'view'));
 
-        $sql = 'SELECT id, form_id, locale, name, email, message, payload_json, created_at, read_at
-                FROM plugin_nexis_forms_submissions
-                WHERE site_id = :site_id';
-        $params = ['site_id' => $site->id->value];
-        if ($locale !== '') {
-            $sql .= ' AND locale = :locale';
-            $params['locale'] = $locale;
-        }
-        if ($status === 'unread') {
-            $sql .= ' AND read_at IS NULL';
-        } elseif ($status === 'read') {
-            $sql .= ' AND read_at IS NOT NULL';
-        }
-        if ($q !== '') {
-            $sql .= ' AND (name LIKE :q OR email LIKE :q OR message LIKE :q OR payload_json LIKE :q)';
-            $params['q'] = '%' . $q . '%';
-        }
-        $sql .= ' ORDER BY created_at DESC LIMIT 200';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = (new SubmissionStore($this->pdo))->list($site->id->value, $locale, $status, $q, 200);
 
         $selected = null;
         if ($viewId !== '') {
@@ -118,6 +96,15 @@ final class SubmissionsController
             'saved' => RequestInput::query($request, 'saved') === '1',
             'error' => RequestInput::query($request, 'error'),
             'notifyEmail' => (string) $this->pluginSettings->get($site->id, 'notify_email', ''),
+            'honeypotEnabled' => $this->truthy($this->pluginSettings->get($site->id, 'honeypot_enabled', true)),
+            'honeypotFields' => (string) $this->pluginSettings->get(
+                $site->id,
+                'honeypot_fields',
+                FormSpamProtection::DEFAULT_HONEYPOT_FIELDS,
+            ),
+            'turnstileEnabled' => $this->truthy($this->pluginSettings->get($site->id, 'turnstile_enabled', false)),
+            'turnstileSiteKey' => (string) $this->pluginSettings->get($site->id, 'turnstile_site_key', ''),
+            'turnstileHasSecret' => trim((string) $this->pluginSettings->get($site->id, 'turnstile_secret_key', '')) !== '',
             'mailNotice' => RequestInput::query($request, 'mail') === '1' ? $this->ui->get($user, 'admin.forms.test_mail_sent') : '',
         ], 'admin.layout'));
     }
@@ -135,7 +122,45 @@ final class SubmissionsController
         }
         $this->pluginSettings->set($site->id, 'notify_email', $email);
 
+        $this->pluginSettings->set($site->id, 'honeypot_enabled', RequestInput::string($request, 'honeypot_enabled') === '1');
+        $honeypotParsed = FormSpamProtection::parseHoneypotFields(
+            RequestInput::string($request, 'honeypot_fields', FormSpamProtection::DEFAULT_HONEYPOT_FIELDS),
+        );
+        if ($honeypotParsed === null || $honeypotParsed === []) {
+            return $this->responses->redirect($basePath . '/admin/forms?error=' . rawurlencode($this->ui->get($user, 'admin.error.forms_honeypot_fields')));
+        }
+        $this->pluginSettings->set($site->id, 'honeypot_fields', implode(', ', $honeypotParsed));
+
+        $turnstileEnabled = RequestInput::string($request, 'turnstile_enabled') === '1';
+        $siteKey = trim(RequestInput::string($request, 'turnstile_site_key'));
+        $secretInput = trim(RequestInput::string($request, 'turnstile_secret_key'));
+        $existingSecret = trim((string) $this->pluginSettings->get($site->id, 'turnstile_secret_key', ''));
+        $secret = $secretInput !== '' ? $secretInput : $existingSecret;
+        if ($turnstileEnabled && ($siteKey === '' || $secret === '')) {
+            return $this->responses->redirect($basePath . '/admin/forms?error=' . rawurlencode($this->ui->get($user, 'admin.error.forms_turnstile_keys')));
+        }
+        $this->pluginSettings->set($site->id, 'turnstile_enabled', $turnstileEnabled);
+        $this->pluginSettings->set($site->id, 'turnstile_site_key', $siteKey);
+        if ($secretInput !== '') {
+            $this->pluginSettings->set($site->id, 'turnstile_secret_key', $secretInput);
+        }
+
         return $this->responses->redirect($basePath . '/admin/forms?saved=1');
+    }
+
+    private function truthy(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (float) $value !== 0.0;
+        }
+        if (!is_string($value)) {
+            return false;
+        }
+
+        return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
     }
 
     public function testMail(ServerRequestInterface $request): ResponseInterface
@@ -237,44 +262,9 @@ final class SubmissionsController
         if ($ctx instanceof ResponseInterface) {
             return $ctx;
         }
-        [$user, $site, $basePath] = $ctx;
+        [, $site] = $ctx;
 
-        $stmt = $this->pdo->prepare(
-            'SELECT id, form_id, locale, name, email, message, payload_json, created_at, read_at
-             FROM plugin_nexis_forms_submissions
-             WHERE site_id = :site_id
-             ORDER BY created_at ASC',
-        );
-        $stmt->execute(['site_id' => $site->id->value]);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $fh = fopen('php://temp', 'r+');
-        if ($fh === false) {
-            return $this->responses->redirect($basePath . '/admin/forms?error=' . rawurlencode($this->ui->get($user, 'admin.error.forms_export_failed')));
-        }
-        fputcsv($fh, ['id', 'form_id', 'locale', 'name', 'email', 'message', 'payload_json', 'created_at', 'read_at']);
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            fputcsv($fh, [
-                (string) ($row['id'] ?? ''),
-                (string) ($row['form_id'] ?? ''),
-                (string) ($row['locale'] ?? ''),
-                (string) ($row['name'] ?? ''),
-                (string) ($row['email'] ?? ''),
-                (string) ($row['message'] ?? ''),
-                (string) ($row['payload_json'] ?? ''),
-                (string) ($row['created_at'] ?? ''),
-                (string) ($row['read_at'] ?? ''),
-            ]);
-        }
-        rewind($fh);
-        $csv = stream_get_contents($fh);
-        fclose($fh);
-        if (!is_string($csv)) {
-            $csv = '';
-        }
+        $csv = (new SubmissionStore($this->pdo))->csv($site->id->value);
 
         $filename = 'forms-export-' . gmdate('Ymd-His') . '.csv';
 

@@ -42,12 +42,29 @@ $footerPosition = $layout['footerPosition'] ?? 'split';
 $logoInNav = !empty($layout['logoInNav']);
 $showSiteName = ($layout['showSiteName'] ?? true) !== false;
 $pageTitleMode = $layout['pageTitle'] ?? 'hide';
-$bodyClass = 'theme-shell theme-atelier layout-nav-' . $e($navPosition)
+$motion = is_array($layout['motion'] ?? null) ? $layout['motion'] : [];
+$motionOn = static fn (string $key, bool $default): bool => array_key_exists($key, $motion)
+    ? !empty($motion[$key])
+    : $default;
+$bodyClass = 'theme-shell'
+    . ($motionOn('backTop', true) ? ' theme-shell--back-top' : '')
+    . ($motionOn('footerReveal', false) ? ' theme-shell--footer-reveal' : '')
+    . ' theme-atelier layout-nav-' . $e($navPosition)
     . ' layout-footer-' . $e($footerPosition)
     . ($logoInNav ? ' layout-logo-nav' : '');
 ?>
-<body class="<?php echo $bodyClass ?>
-<a class="skip-link" href="#main-content"><?php echo $e((string) ($themeUi['skipToContent'] ?? 'Skip to content')) ?></a>">
+<body
+    class="<?php echo $bodyClass ?>"
+    data-motion-reveals="<?php echo $motionOn('reveals', true) ? 'on' : 'off' ?>"
+    data-motion-hover="<?php echo $motionOn('hover', true) ? 'on' : 'off' ?>"
+    data-motion-scrolled="<?php echo $motionOn('scrolledHeader', true) ? 'on' : 'off' ?>"
+    data-motion-smooth="<?php echo $motionOn('smoothScroll', true) ? 'on' : 'off' ?>"
+    data-motion-header-glass="<?php echo $motionOn('headerGlass', true) ? 'on' : 'off' ?>"
+    data-motion-nav-underline="<?php echo $motionOn('navUnderline', true) ? 'on' : 'off' ?>"
+    data-motion-hero="<?php echo $motionOn('heroEntrance', true) ? 'on' : 'off' ?>"
+    data-motion-progress="<?php echo $motionOn('readingProgress', false) ? 'on' : 'off' ?>"
+>
+<a class="skip-link" href="#main-content"><?php echo $e((string) ($themeUi['skipToContent'] ?? 'Skip to content')) ?></a>
 <header class="theme-header">
     <a class="theme-brand" href="<?php echo $e($homeUrl) ?>">
         <?php if ($logoUrl !== '' && !$logoInNav): ?>

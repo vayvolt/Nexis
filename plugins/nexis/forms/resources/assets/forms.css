@@ -1,3 +1,16 @@
+.nx-form-honeypot {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.nx-form-turnstile {
+  margin: 0 0 0.85rem;
+}
+
 .nx-form-field[hidden] {
   display: none !important;
 }

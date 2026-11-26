@@ -1,11 +1,11 @@
 {
     "id": "nexis/redirects",
     "name": "Redirects",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "author": "Vayvolt",
     "license": "GPL-2.0-or-later",
     "licenseUri": "https://www.gnu.org/licenses/gpl-2.0.html",
-    "compatibleCore": "^0.8",
+    "compatibleCore": "^0.9",
     "php": ">=8.4",
     "type": "plugin",
     "autoload": "Nexis\\Plugins\\Redirects\\",

@@ -113,7 +113,7 @@ $settingsTabs = [
                 <input type="checkbox" name="detect_on_root" value="1" <?php echo !empty($detectOnRoot) ? 'checked' : '' ?> <?php echo empty($canManage) ? 'disabled' : '' ?>>
                 <?php echo $e($t('admin.settings.detect_on_root')) ?>
             </label>
-            <div class="form-grid">
+            <div class="form-grid" style="--admin-field-min: 22rem">
                 <div>
                     <label for="missing_policy"><?php echo $e($t('admin.settings.missing_policy')) ?></label>
                     <select id="missing_policy" name="missing_policy" <?php echo empty($canManage) ? 'disabled' : '' ?>>

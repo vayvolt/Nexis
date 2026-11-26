@@ -271,6 +271,7 @@ final class ViewRenderer
             'export' => '/admin/export',
             'backups' => '/admin/backups',
             'security' => '/admin/security',
+            'update' => '/admin/update',
             'about' => '/admin/about',
             'pages' => '/admin/pages',
         ];

@@ -18,6 +18,9 @@ final class GlobalContent
     public const KEY_HEADER_CTA_HREF = 'content.global.header_cta_href';
     public const KEY_FOOTER_TEASER = 'content.global.footer_teaser';
 
+    /** @var array<string, array{headerCtaLabel: array<string, string>, headerCtaHref: array<string, string>, footerTeaser: array<string, string>}> */
+    private array $mapsBySite = [];
+
     public function __construct(
         private PdoSiteSettingsRepository $settings,
     ) {
@@ -32,11 +35,24 @@ final class GlobalContent
      */
     public function loadMaps(SiteId $siteId): array
     {
-        return [
-            'headerCtaLabel' => LocalizedMap::decode($this->settings->get($siteId, self::KEY_HEADER_CTA_LABEL, '{}')),
-            'headerCtaHref' => LocalizedMap::decode($this->settings->get($siteId, self::KEY_HEADER_CTA_HREF, '{}')),
-            'footerTeaser' => LocalizedMap::decode($this->settings->get($siteId, self::KEY_FOOTER_TEASER, '{}')),
+        $cacheKey = $siteId->value;
+        if (isset($this->mapsBySite[$cacheKey])) {
+            return $this->mapsBySite[$cacheKey];
+        }
+
+        $rows = $this->settings->getMany($siteId, [
+            self::KEY_HEADER_CTA_LABEL,
+            self::KEY_HEADER_CTA_HREF,
+            self::KEY_FOOTER_TEASER,
+        ]);
+
+        $maps = [
+            'headerCtaLabel' => LocalizedMap::decode($rows[self::KEY_HEADER_CTA_LABEL] ?? '{}'),
+            'headerCtaHref' => LocalizedMap::decode($rows[self::KEY_HEADER_CTA_HREF] ?? '{}'),
+            'footerTeaser' => LocalizedMap::decode($rows[self::KEY_FOOTER_TEASER] ?? '{}'),
         ];
+
+        return $this->mapsBySite[$cacheKey] = $maps;
     }
 
     /**
@@ -53,6 +69,7 @@ final class GlobalContent
         $this->settings->set($siteId, self::KEY_HEADER_CTA_LABEL, $headerCtaLabel);
         $this->settings->set($siteId, self::KEY_HEADER_CTA_HREF, $headerCtaHref);
         $this->settings->set($siteId, self::KEY_FOOTER_TEASER, $footerTeaser);
+        unset($this->mapsBySite[$siteId->value]);
     }
 
     /**

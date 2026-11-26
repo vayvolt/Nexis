@@ -18,7 +18,7 @@ use Throwable;
 use ZipArchive;
 
 /**
- * Manual in-app CMS core upgrade from directory ZIP
+ * In-app CMS core upgrade from catalog download or local ZIP upload
  * (DB backup + code snapshot → apply → migrate; on failure restore code + DB).
  */
 final class CmsPackageUpdater
@@ -60,7 +60,49 @@ final class CmsPackageUpdater
     }
 
     /**
-     * @param array{latest: string, phpRequirement?: string, downloadUrl: string, updateAvailable?: bool} $cms
+     * Validate an uploaded CMS ZIP and read target version / PHP requirement.
+     *
+     * @return array{version: string, phpRequirement: string}
+     */
+    public function inspectLocalZip(string $zipPath): array
+    {
+        if (!class_exists(ZipArchive::class)) {
+            throw new RuntimeException('PHP extension zip is required.');
+        }
+        if (!is_file($zipPath)) {
+            throw new RuntimeException('CMS ZIP not found.');
+        }
+
+        $root = rtrim($this->config->rootPath, '\\/');
+        $stagingRoot = $root . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'tmp';
+        $this->ensureDir($stagingRoot);
+        $extractDir = $stagingRoot . DIRECTORY_SEPARATOR . 'cms-inspect-' . bin2hex(random_bytes(6));
+
+        try {
+            $this->ensureDir($extractDir);
+            $this->extractZip($zipPath, $extractDir);
+            $packageRoot = $this->locatePackageRoot($extractDir);
+            $this->assertPackageLooksLikeCms($packageRoot);
+
+            return [
+                'version' => $this->readPackageVersion($packageRoot),
+                'phpRequirement' => $this->readPackagePhpRequirement($packageRoot),
+            ];
+        } finally {
+            if (is_dir($extractDir)) {
+                $this->deleteTree($extractDir);
+            }
+        }
+    }
+
+    /**
+     * @param array{
+     *   latest: string,
+     *   phpRequirement?: string,
+     *   downloadUrl?: string,
+     *   localZipPath?: string,
+     *   updateAvailable?: bool
+     * } $cms
      * @param null|callable(string $step, string $state, string $detail=): void $onProgress
      * @return array{from: string, to: string, backupStamp: string}
      */
@@ -78,11 +120,12 @@ final class CmsPackageUpdater
 
         $to = trim((string) ($cms['latest'] ?? ''));
         $url = trim((string) ($cms['downloadUrl'] ?? ''));
+        $localZip = trim((string) ($cms['localZipPath'] ?? ''));
         $phpReq = trim((string) ($cms['phpRequirement'] ?? '>=8.4'));
         $from = Nexis::VERSION;
 
-        if ($to === '' || $url === '') {
-            throw new RuntimeException('No CMS package URL from catalog.');
+        if ($to === '' || ($url === '' && $localZip === '')) {
+            throw new RuntimeException('No CMS package URL or uploaded ZIP.');
         }
         if (version_compare(ltrim($to, 'vV'), ltrim($from, 'vV'), '==')) {
             throw new RuntimeException('Already on ' . $from . '.');
@@ -124,8 +167,18 @@ final class CmsPackageUpdater
             $report('backup', 'done', (string) $backupStamp);
 
             $report('download', 'active');
-            $this->marketplace->downloadUrlToFile($url, $zipPath);
-            $report('download', 'done');
+            if ($localZip !== '') {
+                if (!is_file($localZip)) {
+                    throw new RuntimeException('Uploaded CMS ZIP missing.');
+                }
+                if (!@copy($localZip, $zipPath)) {
+                    throw new RuntimeException('Cannot stage uploaded CMS ZIP.');
+                }
+                $report('download', 'done', 'upload');
+            } else {
+                $this->marketplace->downloadUrlToFile($url, $zipPath);
+                $report('download', 'done');
+            }
 
             $report('extract', 'active');
             $this->ensureDir($extractDir);
@@ -225,6 +278,9 @@ final class CmsPackageUpdater
             if (is_file($zipPath)) {
                 @unlink($zipPath);
             }
+            if ($localZip !== '' && is_file($localZip)) {
+                @unlink($localZip);
+            }
             if (is_dir($extractDir)) {
                 $this->deleteTree($extractDir);
             }
@@ -232,6 +288,48 @@ final class CmsPackageUpdater
                 $this->deleteTree($codeSnapshotDir);
             }
         }
+    }
+
+    private function readPackageVersion(string $packageRoot): string
+    {
+        $versionFile = $packageRoot . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . 'Kernel'
+            . DIRECTORY_SEPARATOR . 'Nexis.php';
+        $src = (string) file_get_contents($versionFile);
+        if (preg_match("/public\\s+const\\s+VERSION\\s*=\\s*'([^']+)'/", $src, $m) !== 1) {
+            throw new RuntimeException('CMS package VERSION constant not found.');
+        }
+        $version = ltrim(trim($m[1]), 'vV');
+        if ($version === '' || !preg_match('/^\d+\.\d+/', $version)) {
+            throw new RuntimeException('CMS package VERSION is invalid.');
+        }
+
+        return $version;
+    }
+
+    private function readPackagePhpRequirement(string $packageRoot): string
+    {
+        $composerFile = $packageRoot . DIRECTORY_SEPARATOR . 'composer.json';
+        if (!is_file($composerFile)) {
+            return '>=8.4';
+        }
+        try {
+            $decoded = json_decode((string) file_get_contents($composerFile), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return '>=8.4';
+        }
+        if (!is_array($decoded)) {
+            return '>=8.4';
+        }
+        $require = $decoded['require'] ?? null;
+        if (!is_array($require)) {
+            return '>=8.4';
+        }
+        $php = $require['php'] ?? null;
+        if (!is_string($php) || trim($php) === '') {
+            return '>=8.4';
+        }
+
+        return trim($php);
     }
 
     /**

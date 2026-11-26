@@ -6,7 +6,70 @@ $logoMedia = $logoMedia ?? [];
 $themeTabs = [
     'theme' => $t('admin.theme.active'),
     'layout' => $t('admin.theme.layout'),
+    'motion' => $t('admin.theme.motion'),
     'colors' => $t('admin.theme.colors'),
+];
+$motionFields = [
+    'token_motion_reveals' => [
+        'key' => 'motion.reveals',
+        'label' => $t('admin.theme.motion.reveals'),
+        'hint' => $t('admin.theme.motion.reveals_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_hover' => [
+        'key' => 'motion.hover',
+        'label' => $t('admin.theme.motion.hover'),
+        'hint' => $t('admin.theme.motion.hover_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_scrolledHeader' => [
+        'key' => 'motion.scrolledHeader',
+        'label' => $t('admin.theme.motion.scrolled'),
+        'hint' => $t('admin.theme.motion.scrolled_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_backTop' => [
+        'key' => 'motion.backTop',
+        'label' => $t('admin.theme.motion.back_top'),
+        'hint' => $t('admin.theme.motion.back_top_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_footerReveal' => [
+        'key' => 'motion.footerReveal',
+        'label' => $t('admin.theme.motion.footer_reveal'),
+        'hint' => $t('admin.theme.motion.footer_reveal_hint'),
+        'default' => 'false',
+    ],
+    'token_motion_smoothScroll' => [
+        'key' => 'motion.smoothScroll',
+        'label' => $t('admin.theme.motion.smooth_scroll'),
+        'hint' => $t('admin.theme.motion.smooth_scroll_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_headerGlass' => [
+        'key' => 'motion.headerGlass',
+        'label' => $t('admin.theme.motion.header_glass'),
+        'hint' => $t('admin.theme.motion.header_glass_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_navUnderline' => [
+        'key' => 'motion.navUnderline',
+        'label' => $t('admin.theme.motion.nav_underline'),
+        'hint' => $t('admin.theme.motion.nav_underline_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_heroEntrance' => [
+        'key' => 'motion.heroEntrance',
+        'label' => $t('admin.theme.motion.hero_entrance'),
+        'hint' => $t('admin.theme.motion.hero_entrance_hint'),
+        'default' => 'true',
+    ],
+    'token_motion_readingProgress' => [
+        'key' => 'motion.readingProgress',
+        'label' => $t('admin.theme.motion.reading_progress'),
+        'hint' => $t('admin.theme.motion.reading_progress_hint'),
+        'default' => 'false',
+    ],
 ];
 ?>
 <h1><?php echo $e($t('admin.theme.title')) ?></h1>
@@ -90,7 +153,7 @@ $themeTabs = [
 
     <form method="post" action="<?php echo $e($basePath) ?>/admin/theme/branding">
         <input type="hidden" name="_csrf" value="<?php echo $e($csrf) ?>">
-        <input type="hidden" name="return_tab" value="layout" data-tabs-return="layout,colors">
+        <input type="hidden" name="return_tab" value="layout" data-tabs-return="layout,motion,colors">
 
         <div
             class="locale-tabs__panel"
@@ -183,6 +246,35 @@ $themeTabs = [
         <div
             class="locale-tabs__panel"
             role="tabpanel"
+            id="theme-panel-motion"
+            data-locale-panel="motion"
+            aria-labelledby="theme-tab-motion"
+            hidden
+        >
+            <p class="muted"><?php echo $e($t('admin.theme.motion_hint')) ?></p>
+            <div class="form-grid form-grid--3">
+                <?php foreach ($motionFields as $fieldId => $field): ?>
+                    <?php
+                    $motionValue = $overrides[$field['key']] ?? $tokens[$field['key']] ?? $field['default'];
+                    if ($motionValue !== 'true' && $motionValue !== 'false') {
+                        $motionValue = $field['default'];
+                    }
+                    ?>
+                    <div>
+                        <label for="<?php echo $e($fieldId) ?>"><?php echo $e($field['label']) ?></label>
+                        <select id="<?php echo $e($fieldId) ?>" name="<?php echo $e($fieldId) ?>">
+                            <option value="true" <?php echo $motionValue === 'true' ? 'selected' : '' ?>><?php echo $e($t('admin.theme.motion.on')) ?></option>
+                            <option value="false" <?php echo $motionValue === 'false' ? 'selected' : '' ?>><?php echo $e($t('admin.theme.motion.off')) ?></option>
+                        </select>
+                        <p class="muted"><?php echo $e($field['hint']) ?></p>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <div
+            class="locale-tabs__panel"
+            role="tabpanel"
             id="theme-panel-colors"
             data-locale-panel="colors"
             aria-labelledby="theme-tab-colors"
@@ -191,22 +283,64 @@ $themeTabs = [
             <p class="muted"><?php echo $e($t('admin.theme.colors_hint')) ?></p>
             <p class="muted"><?php echo $e($t('admin.theme.contrast_hint')) ?></p>
             <div class="form-grid">
+                <?php
+                $colorFields = [
+                    'token_color_brand_primary' => [
+                        'label' => $t('admin.theme.primary'),
+                        'value' => $overrides['color.brand.primary'] ?? $tokens['color.brand.primary'] ?? '',
+                    ],
+                    'token_color_brand_accent' => [
+                        'label' => $t('admin.theme.accent'),
+                        'value' => $overrides['color.brand.accent'] ?? $tokens['color.brand.accent'] ?? '',
+                    ],
+                    'token_color_surface' => [
+                        'label' => $t('admin.theme.surface'),
+                        'value' => $overrides['color.surface'] ?? $tokens['color.surface'] ?? '',
+                    ],
+                    'token_color_text' => [
+                        'label' => $t('admin.theme.text'),
+                        'value' => $overrides['color.text'] ?? $tokens['color.text'] ?? '',
+                    ],
+                ];
+                foreach ($colorFields as $fieldId => $field):
+                    $colorValue = (string) $field['value'];
+                    $pickerValue = preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i', trim($colorValue), $m)
+                        ? (strlen($m[1]) === 3
+                            ? '#' . $m[1][0] . $m[1][0] . $m[1][1] . $m[1][1] . $m[1][2] . $m[1][2]
+                            : '#' . $m[1])
+                        : '#000000';
+                    ?>
                 <div>
-                    <label for="token_color_brand_primary"><?php echo $e($t('admin.theme.primary')) ?></label>
-                    <input id="token_color_brand_primary" name="token_color_brand_primary" value="<?php echo $e($overrides['color.brand.primary'] ?? $tokens['color.brand.primary'] ?? '') ?>">
+                    <label for="<?php echo $e($fieldId) ?>"><?php echo $e($field['label']) ?></label>
+                    <div class="theme-color-field" data-theme-color>
+                        <button
+                            type="button"
+                            class="theme-color-field__swatch<?php echo trim($colorValue) === '' ? ' is-empty' : '' ?>"
+                            data-color-swatch
+                            style="<?php echo trim($colorValue) !== '' ? 'background:' . $e($colorValue) : '' ?>"
+                            aria-label="<?php echo $e($field['label']) ?>"
+                            title="<?php echo $e($field['label']) ?>"
+                        ></button>
+                        <input
+                            type="color"
+                            class="theme-color-field__picker"
+                            data-color-picker
+                            value="<?php echo $e(strtolower($pickerValue)) ?>"
+                            tabindex="-1"
+                            aria-hidden="true"
+                        >
+                        <input
+                            id="<?php echo $e($fieldId) ?>"
+                            name="<?php echo $e($fieldId) ?>"
+                            data-color-text
+                            value="<?php echo $e($colorValue) ?>"
+                            autocomplete="off"
+                            spellcheck="false"
+                            placeholder="#000000"
+                        >
+                    </div>
                 </div>
-                <div>
-                    <label for="token_color_brand_accent"><?php echo $e($t('admin.theme.accent')) ?></label>
-                    <input id="token_color_brand_accent" name="token_color_brand_accent" value="<?php echo $e($overrides['color.brand.accent'] ?? $tokens['color.brand.accent'] ?? '') ?>">
-                </div>
-                <div>
-                    <label for="token_color_surface"><?php echo $e($t('admin.theme.surface')) ?></label>
-                    <input id="token_color_surface" name="token_color_surface" value="<?php echo $e($overrides['color.surface'] ?? $tokens['color.surface'] ?? '') ?>">
-                </div>
-                <div>
-                    <label for="token_color_text"><?php echo $e($t('admin.theme.text')) ?></label>
-                    <input id="token_color_text" name="token_color_text" value="<?php echo $e($overrides['color.text'] ?? $tokens['color.text'] ?? '') ?>">
-                </div>
+                <?php endforeach; ?>
                 <div class="form-grid__full">
                     <div
                         class="theme-contrast"
@@ -286,6 +420,50 @@ $themeTabs = [
 <p class="muted"><?php echo $e($t('admin.theme.footer_hint')) ?> <a href="<?php echo $e($basePath) ?>/admin/menus?handle=footer"><?php echo $e($t('admin.nav.menus')) ?></a></p>
 
 <style>
+.theme-color-field {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: .45rem;
+  min-width: 0;
+}
+.theme-color-field__swatch {
+  flex: 0 0 2.15rem;
+  width: 2.15rem;
+  min-height: 2.15rem;
+  padding: 0;
+  border: 1px solid var(--line, #d6d3d1);
+  border-radius: 6px;
+  background:
+    linear-gradient(45deg, #e7e5e4 25%, transparent 25%) 0 0 / .55rem .55rem,
+    linear-gradient(-45deg, #e7e5e4 25%, transparent 25%) .275rem 0 / .55rem .55rem,
+    linear-gradient(45deg, transparent 75%, #e7e5e4 75%) .275rem -.275rem / .55rem .55rem,
+    linear-gradient(-45deg, transparent 75%, #e7e5e4 75%) 0 .275rem / .55rem .55rem,
+    #fff;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+.theme-color-field__swatch:not(.is-empty) {
+  background-image: none;
+}
+.theme-color-field__swatch:focus-visible {
+  outline: 2px solid var(--accent, #1b4d3e);
+  outline-offset: 2px;
+}
+.theme-color-field__picker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.theme-color-field input[data-color-text] {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .9rem;
+}
 .theme-logo-url-row { display: flex; gap: .5rem; align-items: center; }
 .theme-logo-url-row input { margin: 0; flex: 1; }
 .theme-logo-picker {
@@ -386,4 +564,5 @@ $themeTabs = [
 }
 </style>
 <script src="<?php echo $e($basePath) ?>/assets/admin/theme-logo.js" defer></script>
+<script src="<?php echo $e($basePath) ?>/assets/admin/theme-color.js" defer></script>
 <script src="<?php echo $e($basePath) ?>/assets/admin/theme-contrast.js" defer></script>

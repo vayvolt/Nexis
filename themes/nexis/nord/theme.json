@@ -2,7 +2,7 @@
     "id": "nexis/nord",
     "name": "Nord",
     "version": "1.2.0",
-    "compatibleCore": "^0.8",
+    "compatibleCore": "^0.9",
     "slots": [
         "header",
         "footer",

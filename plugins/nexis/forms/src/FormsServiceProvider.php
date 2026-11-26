@@ -23,11 +23,38 @@ final class FormsServiceProvider implements PluginServiceProvider
                 'default' => '',
                 'label' => 'admin.forms.notify_email',
             ],
+            'honeypot_enabled' => [
+                'type' => 'bool',
+                'default' => true,
+                'label' => 'admin.forms.honeypot_enabled',
+            ],
+            'honeypot_fields' => [
+                'type' => 'string',
+                'default' => FormSpamProtection::DEFAULT_HONEYPOT_FIELDS,
+                'label' => 'admin.forms.honeypot_fields',
+            ],
+            'turnstile_enabled' => [
+                'type' => 'bool',
+                'default' => false,
+                'label' => 'admin.forms.turnstile_enabled',
+            ],
+            'turnstile_site_key' => [
+                'type' => 'string',
+                'default' => '',
+                'label' => 'admin.forms.turnstile_site_key',
+            ],
+            'turnstile_secret_key' => [
+                'type' => 'secret',
+                'default' => '',
+                'label' => 'admin.forms.turnstile_secret_key',
+            ],
         ]);
         $kernel->registerMailJobHandler(
             'form_submission',
             $container->get(FormSubmissionMailHandler::class),
         );
+        $kernel->registerWebhookEvent('form.submitted');
+        $kernel->registerCspContributor($container->get(FormsCspContributor::class));
         $kernel->registerBlock($container->get(ContactFormBlock::class));
         $kernel->registerRoute(new Route(
             'POST',
@@ -93,6 +120,33 @@ final class FormsServiceProvider implements PluginServiceProvider
             'POST',
             '/admin/forms/builder/{id}/delete',
             static fn ($request) => $container->get(FormsBuilderController::class)->delete($request),
+        ));
+        $api = '/api/v1/admin/ext/nexis/forms/submissions';
+        $kernel->registerRoute(new Route(
+            'GET',
+            $api,
+            static fn ($request) => $container->get(FormsAdminApiController::class)->index($request),
+        ));
+        // Static `export` must be registered before `{id}`.
+        $kernel->registerRoute(new Route(
+            'GET',
+            $api . '/export',
+            static fn ($request) => $container->get(FormsAdminApiController::class)->export($request),
+        ));
+        $kernel->registerRoute(new Route(
+            'GET',
+            $api . '/{id}',
+            static fn ($request) => $container->get(FormsAdminApiController::class)->show($request),
+        ));
+        $kernel->registerRoute(new Route(
+            'PATCH',
+            $api . '/{id}',
+            static fn ($request) => $container->get(FormsAdminApiController::class)->update($request),
+        ));
+        $kernel->registerRoute(new Route(
+            'DELETE',
+            $api . '/{id}',
+            static fn ($request) => $container->get(FormsAdminApiController::class)->delete($request),
         ));
         $kernel->registerAdminSlot('theme.head', static function (array $ctx) use ($container): string {
             return $container->get(FormsAssets::class)->headHtml($ctx);

@@ -45,6 +45,16 @@ final class ThemeAdminController
         'brand.logoUrl',
         'font.sans',
         'layout.max',
+        'motion.reveals',
+        'motion.hover',
+        'motion.scrolledHeader',
+        'motion.backTop',
+        'motion.footerReveal',
+        'motion.smoothScroll',
+        'motion.headerGlass',
+        'motion.navUnderline',
+        'motion.heroEntrance',
+        'motion.readingProgress',
     ];
 
     public function __construct(
@@ -293,7 +303,7 @@ final class ThemeAdminController
             return $this->responses->html($this->ui->get($user, 'admin.error.no_access_permission', ['permission' => 'theme.manage']), 403);
         }
         $tokens = $this->catalog->overrides($site->id);
-        $defaults = $this->themes->defaultsFor($site);
+        $defaults = $this->themes->defaultsFor($site) + ThemeService::motionDefaults();
         $selectKeys = [
             'layout.nav.position',
             'layout.footer.position',
@@ -302,6 +312,16 @@ final class ThemeAdminController
             'layout.footer.showThemeName',
             'brand.showSiteName',
             'brand.logoInNav',
+            'motion.reveals',
+            'motion.hover',
+            'motion.scrolledHeader',
+            'motion.backTop',
+            'motion.footerReveal',
+            'motion.smoothScroll',
+            'motion.headerGlass',
+            'motion.navUnderline',
+            'motion.heroEntrance',
+            'motion.readingProgress',
         ];
         $textKeys = [
             'color.brand.primary',
@@ -350,7 +370,7 @@ final class ThemeAdminController
         ]);
 
         $tab = RequestInput::string($request, 'return_tab', 'layout');
-        if (!in_array($tab, ['layout', 'colors'], true)) {
+        if (!in_array($tab, ['layout', 'motion', 'colors'], true)) {
             $tab = 'layout';
         }
 
@@ -372,8 +392,19 @@ final class ThemeAdminController
      */
     private function logoMediaCatalog(Site $site, string $basePath): array
     {
+        $assets = $this->media->listBySite($site->id);
+        $imageIds = [];
+        foreach ($assets as $asset) {
+            if ($asset->isImage()) {
+                $imageIds[] = $asset->id;
+            }
+        }
+        $withThumb = $imageIds === []
+            ? []
+            : $this->media->assetIdsHavingVariant($imageIds, 'thumb');
+
         $out = [];
-        foreach ($this->media->listBySite($site->id) as $asset) {
+        foreach ($assets as $asset) {
             if (!$asset->isImage()) {
                 continue;
             }
@@ -383,7 +414,7 @@ final class ThemeAdminController
                 'name' => $asset->originalName,
                 'alt' => $asset->displayAlt(),
                 'url' => $url,
-                'thumbUrl' => $this->media->hasVariant($asset->id, 'thumb') ? $url . '/thumb' : $url,
+                'thumbUrl' => isset($withThumb[$asset->id->value]) ? $url . '/thumb' : $url,
             ];
         }
 

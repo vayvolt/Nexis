@@ -13,7 +13,7 @@ Sicherheit ist Default, nicht Option. Nexis verarbeitet fremde Inhalte, Uploads 
 | Bösartiges Plugin | Signatur, Staging, Isolation, kein `eval` |
 | Session-Hijacking | `Secure`, `HttpOnly`, `SameSite=Lax` oder `Strict` im Admin |
 | Datenleck über falsche Site-ID | `site_id` in jeder Query, Policy-Tests |
-| CSRF auf Public-Forms | Token pro Formular-Plugin, Origin-Check |
+| CSRF auf Public-Forms | Token pro Formular-Plugin, Origin-Check; `nexis/forms`: Honeypot + optional Turnstile (Server-Verify) |
 
 ## 6.2 Authentifizierung
 
@@ -21,7 +21,7 @@ Sicherheit ist Default, nicht Option. Nexis verarbeitet fremde Inhalte, Uploads 
 - Passwort-Hash: `PASSWORD_ARGON2ID`.
 - Login-Throttling pro Konto und IP.
 - Optional TOTP / Passkeys als Second Factor (Verwaltung unter `/account`); Site-Sicherheitsüberblick unter `/admin/security`.
-- API-Tokens (persönlich, scoped, hash-gespeichert) für Automation: **geplant ab 0.2**, getrennt von der Browser-Session.
+- API-Tokens (persönlich, scoped, hash-gespeichert) für Automation, getrennt von der Browser-Session (`/admin/api-tokens`).
 
 ## 6.3 Autorisierung
 
@@ -50,12 +50,13 @@ Inline-Scripts aus Blöcken sind verboten. Plugins, die JS brauchen, liefern Dat
 
 ## 6.5 Uploads und Medien
 
-Erlaubt in Phase 1 / 0.2: `jpg`, `jpeg`, `png`, `webp`, `gif`, `pdf`.
-SVG ist bewusst **nicht** in der Upload-Whitelist (XSS-Risiko); eine sanitisierte SVG-Option kann später kommen.
+Erlaubt: `jpg`, `jpeg`, `png`, `webp`, `gif`, `pdf`, **`svg`** (ab 0.9).
+
+SVG-Uploads laufen über `Nexis\Media\SvgSanitizer`: Skripte, Event-Handler (`on*`), `foreignObject`/`iframe`/`object`/`embed`, gefährliche `javascript:`/`data:`-Hrefs und externe Ressourcen-URLs werden entfernt. Rasterbilder werden weiterhin re-encodiert (Polyglot-Schutz); SVG und PDF überspringen GD.
 
 Document Root für Medien ist **nicht** `storage/`. Originale liegen unter `storage/media/` und werden nur über den Front Controller (Signatur, Rechte, MIME) ausgeliefert. PHP-Execution in `storage/` ist per `.htaccess` aus.
 
-Maximale Größe und Pixelmaß sind über `MEDIA_MAX_BYTES` und `MEDIA_MAX_PIXELS` konfigurierbar (Defaults: 10 MiB / 25 MP). Bilder werden re-encodiert, um eingebettetes PHP in Polyglots zu zerstören.
+Maximale Größe und Pixelmaß sind über `MEDIA_MAX_BYTES` und `MEDIA_MAX_PIXELS` konfigurierbar (Defaults: 10 MiB / 25 MP).
 
 ## 6.6 Secrets und Konfiguration
 
@@ -91,8 +92,10 @@ Maximale Größe und Pixelmaß sind über `MEDIA_MAX_BYTES` und `MEDIA_MAX_PIXEL
 
 - Full-Page-Cache wird bei `PagePublished`, Theme-Wechsel und Token-Änderung invalidiert.
 - Plugins können den Full-Page-Cache pro Request überspringen (`PluginKernel::registerPageCacheBypass`, z. B. Warenkorb).
+- Cache-Backend: Standard `CACHE_DRIVER=file` (Metadaten in `cache_pages`, HTML unter `storage/cache/pages`). Optional `CACHE_DRIVER=redis` mit `ext-redis` oder `predis/predis` (`composer require predis/predis`); Verbindung über `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_PREFIX`; TTL über `CACHE_TTL` (Standard 3600 s). Ist Redis nicht verfügbar, wird eine Warnung geloggt und der Datei-Cache genutzt. Zur Laufzeit sind Lese-/Schreibfehler fail-soft (Cache-Miss).
+- Queue-Backend: Standard `QUEUE_DRIVER=database` (`jobs` / `failed_jobs`). Optional `QUEUE_DRIVER=redis` mit denselben Redis-Einstellungen; ohne Client/Verbindung Warnung und Fallback auf die DB-Queue. Sessions bleiben unverändert (kein Redis-Session-Store).
 - Hintergrundjobs laufen per Cron oder systemd-Timer (`php bin/cron.php`: Queue, Publish, Retention, Backup-Planer). Siehe [ops/cron.md](ops/cron.md).
-- Fehlgeschlagene Jobs nach 5 Versuchen in `failed_jobs` (Worker loggt `error`); Cron sollte Exit≠0 überwachen.
+- Fehlgeschlagene Jobs nach 5 Versuchen in `failed_jobs` bzw. Redis-Failed-Liste (Worker loggt `error`); Cron sollte Exit≠0 überwachen.
 
 ## 6.8 Backup- und Restore-Einheiten
 

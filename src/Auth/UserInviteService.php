@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nexis\Auth;
 
 use Nexis\Audit\AuditLogger;
+use Nexis\Event\EventDispatcher;
+use Nexis\Event\UserInvited;
 use Nexis\I18n\PublicUi;
 use Nexis\I18n\Translator;
 use Nexis\Kernel\Nexis;
@@ -27,6 +29,7 @@ final class UserInviteService
         private AuditLogger $audit,
         private LoginService $login,
         private SiteRepository $sites,
+        private ?EventDispatcher $events = null,
     ) {
     }
 
@@ -68,10 +71,8 @@ final class UserInviteService
             $actor->id,
         );
 
-        $base = rtrim($appUrl !== '' ? $appUrl : $basePath, '/');
         $locale = Translator::normalizeUiLocale($site->defaultLocale);
-        $url = $base . '/account/invite?token=' . urlencode($created['raw'])
-            . '&lang=' . rawurlencode($locale);
+        $url = $this->acceptUrl($site, $created['raw'], $appUrl, $basePath);
         $replace = [
             'name' => $displayName,
             'site' => $site->name,
@@ -109,8 +110,38 @@ final class UserInviteService
             actorId: $actor->id,
             context: ['email' => $email, 'role_id' => $roleId],
         );
+        $this->events?->dispatch(new UserInvited(
+            $site->id,
+            $created['id'],
+            $email,
+            $this->roleSlug($site->id, $roleId),
+            $actor->id,
+        ));
 
         return $created;
+    }
+
+    /**
+     * Absolute (or base-path relative) link the invitee opens to activate the account.
+     */
+    public function acceptUrl(Site $site, string $rawToken, string $appUrl, string $basePath): string
+    {
+        $base = rtrim($appUrl !== '' ? $appUrl : $basePath, '/');
+        $locale = Translator::normalizeUiLocale($site->defaultLocale);
+
+        return $base . '/account/invite?token=' . urlencode($rawToken)
+            . '&lang=' . rawurlencode($locale);
+    }
+
+    private function roleSlug(SiteId $siteId, string $roleId): string
+    {
+        foreach ($this->users->listRoles($siteId) as $role) {
+            if ($role['id'] === $roleId) {
+                return $role['slug'];
+            }
+        }
+
+        return $roleId;
     }
 
     /**

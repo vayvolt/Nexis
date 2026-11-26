@@ -27,11 +27,19 @@ Erledigte bzw. für 0.2 festgezogene Punkte:
 
 1. Builder-UI: Vanilla-JS (ohne Build-Schritt) für Drag-and-Drop + Schema-Forms; Vue/React optional später.
 2. First-Party-Plugins liegen unter `plugins/nexis/`: forms, redirects, consent, blog, catalog; siehe [04 Plugin-System](04-plugin-system.md#412-first-party-vs-third-party).
-3. Redis: vorerst Datei/DB-Cache; Redis optional später hinter denselben Ports.
+3. Redis: Standard bleibt Datei/DB; optional `CACHE_DRIVER=redis` und `QUEUE_DRIVER=redis` (kein Hard-Require, siehe [06](06-sicherheit-und-betrieb.md#cache-und-queue)). Sessions bleiben lokal.
 4. Abrechnungs-/Lizenzmodell: technisch durch `tenants` vorbereitet, Produkt ist Single-Site.
 5. ~~Lizenz des Kerns~~ → **GPL-2.0-or-later** (siehe `LICENSE`).
-6. REST-API + API-Tokens: spezifiziert in [07](07-api-und-schnittstellen.md), **lesender MVP umgesetzt** (Public + Admin, Bearer-Tokens mit Scopes); schreibende Endpunkte weiterhin offen.
+6. ~~REST-API + API-Tokens~~ → lesend **und** schreibend unter `/api/v1` umgesetzt; **API-Freeze ab 0.9** bis 1.0 (siehe [07](07-api-und-schnittstellen.md)).
+
+## Roadmap-Skizze 0.9 → 1.0
+
+| Version | Fokus |
+|---|---|
+| **0.9** | Stabilisierung: API-Freeze, Security/Perf, Bugfixes, `compatibleCore ^0.9`, sanitisierte SVG-Uploads |
+| **1.0** | Produktionsreife: Vertragsgarantie für Plugins/Themes auf `^1.0`, Go-Live-Defaults, keine geplanten Breaking Changes ohne Major |
 
 Noch offen für spätere Versionen:
 
 - Bezahl-Marktplatz / kommerzielle Listings (Phase-1-Directory: nur freie Plugins, siehe [11](11-plugin-marktplatz.md))
+- Redis-Sessions (bewusst nicht; Queue + Page-Cache sind optional umgesetzt)

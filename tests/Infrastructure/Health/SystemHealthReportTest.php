@@ -7,6 +7,7 @@ namespace Nexis\Tests\Infrastructure\Health;
 use Nexis\Infrastructure\Database\DatabaseHealth;
 use Nexis\Infrastructure\Health\SystemHealthReport;
 use Nexis\Kernel\Config;
+use Nexis\Queue\DatabaseJobQueueStore;
 use Nexis\Queue\JobQueue;
 use Nexis\Support\SystemClock;
 use PDO;
@@ -41,7 +42,7 @@ final class SystemHealthReportTest extends TestCase
             )',
         );
 
-        $jobs = new JobQueue($pdo, new SystemClock());
+        $jobs = new JobQueue(new DatabaseJobQueueStore($pdo, new SystemClock()));
         $jobs->push('mail', ['type' => 'health-test']);
         $jobs->push('default', ['type' => 'other']);
 

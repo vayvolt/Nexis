@@ -159,12 +159,12 @@ final class PdoUserInviteRepository
     }
 
     /**
-     * @return list<array{id: string, email: string, display_name: string, expires_at: string, created_at: string}>
+     * @return list<array{id: string, email: string, display_name: string, role_id: string, expires_at: string, created_at: string}>
      */
     public function listOpen(SiteId $siteId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, email, display_name, expires_at, created_at
+            'SELECT id, email, display_name, role_id, expires_at, created_at
              FROM user_invites
              WHERE site_id = :site_id
                AND accepted_at IS NULL
@@ -185,6 +185,7 @@ final class PdoUserInviteRepository
                 'id' => (string) $row['id'],
                 'email' => (string) $row['email'],
                 'display_name' => (string) $row['display_name'],
+                'role_id' => (string) $row['role_id'],
                 'expires_at' => (string) $row['expires_at'],
                 'created_at' => (string) $row['created_at'],
             ];

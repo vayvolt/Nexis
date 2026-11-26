@@ -8,7 +8,7 @@ One installation manages **one website**. Themes, branding, and plugins extend l
 
 German: [README.md](README.md)
 
-Current **0.8.0**: block builder, admin/public i18n (de/en), first-party plugins, optional plugin/theme marketplace, **content sync** staging↔production (ZIP + CLI), **SSO / OpenID Connect**, **passkeys**, **user invites**, **trash**, light **page hierarchy**, backups including restore UI, unified cron (CLI + web), API CORS, role matrix, launch hardening (legal seeds, consent, a11y, retention, DSAR export). The REST API (`/api/v1`) reads and writes the core (site, pages, translations, builder document with `If-Match`, publish/revert, media upload, plugin status, theme tokens, block registry) including API tokens.
+Current **0.9.0** (stabilization): block builder, admin/public i18n (de/en/fr), theme motion/effects, optional Redis (page cache/queue), first-party plugins, optional plugin/theme marketplace, **content sync** staging↔production (ZIP + CLI), **SSO / OpenID Connect**, **passkeys**, **user invites**, **trash**, light **page hierarchy**, backups including restore UI, unified cron (CLI + web), API CORS, role matrix, launch hardening, **sanitized SVG uploads**. The REST API (`/api/v1`) is **frozen through 1.0** (read/write: site, pages, translations, builder document with `If-Match`, publish/revert, media, plugins, theme tokens, block registry) including API tokens.
 
 ## Requirements
 

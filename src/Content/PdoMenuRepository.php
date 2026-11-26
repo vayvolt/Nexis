@@ -282,10 +282,41 @@ final class PdoMenuRepository implements MenuRepository
      */
     private function mapItemsToLinks(Site $site, array $items, string $basePath): array
     {
+        /** @var array<string, PageId> $pageIds */
+        $pageIds = [];
+        $this->collectPageIds($items, $pageIds);
+        $pagesById = $pageIds === [] ? [] : $this->pages->findByIds(array_values($pageIds));
+
+        return $this->mapItemsToLinksWithPages($site, $items, $basePath, $pagesById);
+    }
+
+    /**
+     * @param list<MenuItem> $items
+     * @param array<string, PageId> $out
+     */
+    private function collectPageIds(array $items, array &$out): void
+    {
+        foreach ($items as $item) {
+            if ($item->pageId !== null) {
+                $out[$item->pageId->value] = $item->pageId;
+            }
+            if ($item->children !== []) {
+                $this->collectPageIds($item->children, $out);
+            }
+        }
+    }
+
+    /**
+     * @param list<MenuItem> $items
+     * @param array<string, Page> $pagesById
+     * @return list<NavLink>
+     */
+    private function mapItemsToLinksWithPages(Site $site, array $items, string $basePath, array $pagesById): array
+    {
         $links = [];
         foreach ($items as $item) {
-            $url = $this->resolveItemUrl($site, $item, $basePath);
-            $childLinks = $this->mapItemsToLinks($site, $item->children, $basePath);
+            $url = $this->resolveItemUrl($site, $item, $basePath, $pagesById);
+            $childLinks = $this->mapItemsToLinksWithPages($site, $item->children, $basePath, $pagesById);
             if (($url === null || $url === '') && $childLinks === []) {
                 continue;
             }
@@ -299,10 +330,13 @@ final class PdoMenuRepository implements MenuRepository
         return $links;
     }
 
-    private function resolveItemUrl(Site $site, MenuItem $item, string $basePath): ?string
+    /**
+     * @param array<string, Page> $pagesById
+     */
+    private function resolveItemUrl(Site $site, MenuItem $item, string $basePath, array $pagesById = []): ?string
     {
         if ($item->pageId !== null) {
-            $page = $this->pages->findById($item->pageId);
+            $page = $pagesById[$item->pageId->value] ?? $this->pages->findById($item->pageId);
             if ($page === null || !$page->siteId->equals($site->id)) {
                 return null;
             }

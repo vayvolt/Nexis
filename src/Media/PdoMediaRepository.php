@@ -30,6 +30,40 @@ final class PdoMediaRepository implements MediaRepository
         return is_array($row) ? $this->map($row) : null;
     }
 
+    public function findByIds(array $ids, SiteId $siteId): array
+    {
+        $values = $this->normalizeIdValues($ids);
+        if ($values === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = ['site_id' => $siteId->value];
+        foreach ($values as $i => $value) {
+            $key = 'id' . $i;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $value;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM media_assets
+             WHERE site_id = :site_id AND deleted_at IS NULL
+               AND id IN (' . implode(', ', $placeholders) . ')',
+        );
+        $stmt->execute($params);
+
+        $out = [];
+        while (($row = $stmt->fetch()) !== false) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $asset = $this->map($row);
+            $out[$asset->id->value] = $asset;
+        }
+
+        return $out;
+    }
+
     public function searchBySite(SiteId $siteId, string $query, int $limit = 5): array
     {
         $needle = trim($query);
@@ -354,10 +388,59 @@ final class PdoMediaRepository implements MediaRepository
         return $this->findVariant($assetId, $handle) !== null;
     }
 
+    public function assetIdsHavingVariant(array $assetIds, string $handle): array
+    {
+        $handle = trim($handle);
+        $values = $this->normalizeIdValues($assetIds);
+        if ($handle === '' || $values === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = ['handle' => $handle];
+        foreach ($values as $i => $value) {
+            $key = 'id' . $i;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $value;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT asset_id FROM media_variants
+             WHERE handle = :handle AND asset_id IN (' . implode(', ', $placeholders) . ')',
+        );
+        $stmt->execute($params);
+
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $assetId) {
+            if (is_string($assetId) && $assetId !== '') {
+                $out[$assetId] = true;
+            }
+        }
+
+        return $out;
+    }
+
     public function deleteVariants(MediaId $assetId): void
     {
         $stmt = $this->pdo->prepare('DELETE FROM media_variants WHERE asset_id = :asset_id');
         $stmt->execute(['asset_id' => $assetId->value]);
+    }
+
+    /**
+     * @param list<MediaId|string> $ids
+     * @return list<string>
+     */
+    private function normalizeIdValues(array $ids): array
+    {
+        $values = [];
+        foreach ($ids as $id) {
+            $value = $id instanceof MediaId ? $id->value : trim((string) $id);
+            if ($value !== '') {
+                $values[$value] = $value;
+            }
+        }
+
+        return array_values($values);
     }
 
     /**

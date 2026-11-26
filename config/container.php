@@ -67,6 +67,7 @@ use Nexis\Content\PdoPageRepository;
 use Nexis\Content\ScheduledPublishWorker;
 use Nexis\Http\Controller\BuilderAdminController;
 use Nexis\Http\Controller\AboutAdminController;
+use Nexis\Http\Controller\UpdateAdminController;
 use Nexis\Http\Controller\BackupAdminController;
 use Nexis\Http\Controller\AccountController;
 use Nexis\Http\Controller\UiLocaleAdminController;
@@ -103,8 +104,17 @@ use Nexis\Http\Controller\Api\AdminApiController;
 use Nexis\Http\Controller\Api\ApiTokenAdminController;
 use Nexis\Http\Controller\Api\PublicApiController;
 use Nexis\Audit\AuditLogger;
+use Nexis\Cache\FilePageCacheStore;
 use Nexis\Cache\PageCache;
+use Nexis\Cache\RedisClientFactory;
+use Nexis\Cache\RedisPageCacheStore;
 use Nexis\Event\EventDispatcher;
+use Nexis\Event\MediaDeleted;
+use Nexis\Event\MediaUploaded;
+use Nexis\Event\PageDeleted;
+use Nexis\Event\PageUpdated;
+use Nexis\Event\UserInvited;
+use Nexis\Event\UserRegistered;
 use Nexis\Event\PagePublished;
 use Nexis\Event\PageReviewRejected;
 use Nexis\Event\PageSubmittedForReview;
@@ -117,7 +127,9 @@ use Nexis\Http\Middleware\RateLimitMiddleware;
 use Nexis\Http\Middleware\SecurityHeadersMiddleware;
 use Nexis\Http\SignedUrl;
 use Nexis\Plugin\PluginSignatureVerifier;
+use Nexis\Queue\DatabaseJobQueueStore;
 use Nexis\Queue\JobQueue;
+use Nexis\Queue\RedisJobQueueStore;
 use Nexis\Search\MariaDbFulltextSearch;
 use Nexis\Search\SearchPort;
 use Nexis\Site\PdoSiteSettingsRepository;
@@ -254,8 +266,10 @@ return [
     Translator::class => factory(static function (ContainerInterface $container): Translator {
         /** @var string $root */
         $root = $container->get('app.root');
+        $langPath = $root . DIRECTORY_SEPARATOR . 'resources' . DIRECTORY_SEPARATOR . 'lang';
+        Translator::discoverUiLocales($langPath);
 
-        return new Translator($root . DIRECTORY_SEPARATOR . 'resources' . DIRECTORY_SEPARATOR . 'lang');
+        return new Translator($langPath);
     }),
     ViewRenderer::class => factory(static function (ContainerInterface $container): ViewRenderer {
         /** @var string $root */
@@ -317,7 +331,7 @@ return [
     OidcLoginService::class => autowire(),
     OidcLoginController::class => autowire(),
     PdoUserInviteRepository::class => autowire(),
-    UserInviteService::class => autowire(),
+    UserInviteService::class => autowire()->constructorParameter('events', get(EventDispatcher::class)),
     PdoWebAuthnCredentialRepository::class => autowire(),
     WebAuthnService::class => autowire(),
     RegistrationService::class => autowire(),
@@ -462,7 +476,36 @@ return [
     ApiGuard::class => autowire(),
     AuditLogger::class => autowire(),
     SignedUrl::class => autowire(),
-    JobQueue::class => autowire(),
+    JobQueue::class => factory(static function (ContainerInterface $container): JobQueue {
+        /** @var Config $config */
+        $config = $container->get(Config::class);
+        if ($config->get('queue.driver', 'database') === 'redis') {
+            /** @var LoggerInterface $logger */
+            $logger = $container->get(LoggerInterface::class);
+            try {
+                $client = RedisClientFactory::create($config);
+                if ($client !== null) {
+                    return new JobQueue(
+                        new RedisJobQueueStore(
+                            $client,
+                            $container->get(Clock::class),
+                            (string) $config->get('redis.prefix', 'nexis:'),
+                        ),
+                    );
+                }
+                $logger->warning('QUEUE_DRIVER=redis but neither ext-redis nor predis/predis is available; using database queue.');
+            } catch (\Throwable $e) {
+                $logger->warning('QUEUE_DRIVER=redis but Redis is unavailable; using database queue.', ['exception' => $e]);
+            }
+        }
+
+        return new JobQueue(
+            new DatabaseJobQueueStore(
+                $container->get(PDO::class),
+                $container->get(Clock::class),
+            ),
+        );
+    }),
     WebhookRepository::class => autowire(),
     WebhookClient::class => autowire(CurlWebhookClient::class),
     WebhookDispatcher::class => autowire(),
@@ -510,6 +553,12 @@ return [
         $webhooks = $container->get(WebhookDispatcher::class);
         $dispatcher->listen(PagePublished::class, $webhooks->onPagePublished(...));
         $dispatcher->listen(PageUnpublished::class, $webhooks->onPageUnpublished(...));
+        $dispatcher->listen(PageDeleted::class, $webhooks->onPageDeleted(...));
+        $dispatcher->listen(MediaUploaded::class, $webhooks->onMediaUploaded(...));
+        $dispatcher->listen(MediaDeleted::class, $webhooks->onMediaDeleted(...));
+        $dispatcher->listen(PageUpdated::class, $webhooks->onPageUpdated(...));
+        $dispatcher->listen(UserInvited::class, $webhooks->onUserInvited(...));
+        $dispatcher->listen(UserRegistered::class, $webhooks->onUserRegistered(...));
         $dispatcher->listen(PageSubmittedForReview::class, $webhooks->onPageSubmittedForReview(...));
         $dispatcher->listen(PageReviewRejected::class, $webhooks->onPageReviewRejected(...));
         $dispatcher->listen(PluginToggled::class, $webhooks->onPluginToggled(...));
@@ -530,10 +579,34 @@ return [
         /** @var string $root */
         $root = $container->get('app.root');
 
+        /** @var Config $config */
+        $config = $container->get(Config::class);
+        $ttl = (int) $config->get('cache.ttl', 3600);
+
+        if ($config->get('cache.driver', 'file') === 'redis') {
+            /** @var LoggerInterface $logger */
+            $logger = $container->get(LoggerInterface::class);
+            try {
+                $client = RedisClientFactory::create($config);
+                if ($client !== null) {
+                    return new PageCache(
+                        new RedisPageCacheStore($client, (string) $config->get('redis.prefix', 'nexis:'), $logger),
+                        $ttl,
+                    );
+                }
+                $logger->warning('CACHE_DRIVER=redis but neither ext-redis nor predis/predis is available; using file cache.');
+            } catch (\Throwable $e) {
+                $logger->warning('CACHE_DRIVER=redis but Redis is unavailable; using file cache.', ['exception' => $e]);
+            }
+        }
+
         return new PageCache(
-            $container->get(PDO::class),
-            $container->get(Clock::class),
-            $root . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'pages',
+            new FilePageCacheStore(
+                $container->get(PDO::class),
+                $container->get(Clock::class),
+                $root . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'pages',
+            ),
+            $ttl,
         );
     }),
     LocalePathResolver::class => autowire(),
@@ -581,6 +654,7 @@ return [
         $settings = $container->get(SettingsAdminController::class);
         $audit = $container->get(AuditAdminController::class);
         $about = $container->get(AboutAdminController::class);
+        $cmsUpdate = $container->get(UpdateAdminController::class);
         $backups = $container->get(BackupAdminController::class);
         $mailLog = $container->get(MailLogAdminController::class);
         $account = $container->get(AccountController::class);
@@ -595,22 +669,48 @@ return [
             // by-path must precede the {id} route below.
             new Route('GET', '/api/v1/public/pages/by-path', [$publicApi, 'pagesByPath']),
             new Route('GET', '/api/v1/public/pages/{id}', [$publicApi, 'pagesShow']),
+            new Route('GET', '/api/v1/public/menus', [$publicApi, 'menusShow']),
             new Route('GET', '/api/v1/admin/site', [$adminApi, 'siteShow']),
             new Route('PATCH', '/api/v1/admin/site', [$adminApi, 'siteUpdate']),
             new Route('GET', '/api/v1/admin/search', [$adminApi, 'search']),
             new Route('GET', '/api/v1/admin/pages', [$adminApi, 'pagesIndex']),
             new Route('POST', '/api/v1/admin/pages', [$adminApi, 'pagesCreate']),
+            // trash routes must precede the {id} routes below.
+            new Route('GET', '/api/v1/admin/pages/trash', [$adminApi, 'pagesTrashIndex']),
+            new Route('POST', '/api/v1/admin/pages/trash/empty', [$adminApi, 'pagesTrashEmpty']),
             new Route('GET', '/api/v1/admin/pages/{id}', [$adminApi, 'pagesShow']),
             new Route('PATCH', '/api/v1/admin/pages/{id}', [$adminApi, 'pagesUpdate']),
+            new Route('DELETE', '/api/v1/admin/pages/{id}', [$adminApi, 'pagesDelete']),
+            new Route('POST', '/api/v1/admin/pages/{id}/restore', [$adminApi, 'pagesRestore']),
+            new Route('POST', '/api/v1/admin/pages/{id}/purge', [$adminApi, 'pagesPurge']),
             new Route('POST', '/api/v1/admin/pages/{id}/translations', [$adminApi, 'pagesTranslationsCreate']),
             new Route('GET', '/api/v1/admin/pages/{id}/alternates', [$adminApi, 'pagesAlternates']),
             new Route('GET', '/api/v1/admin/pages/{id}/document', [$adminApi, 'pagesDocument']),
             new Route('PUT', '/api/v1/admin/pages/{id}/document', [$adminApi, 'pagesDocumentSave']),
+            new Route('GET', '/api/v1/admin/pages/{id}/revisions', [$adminApi, 'pagesRevisions']),
             new Route('POST', '/api/v1/admin/pages/{id}/publish', [$adminApi, 'pagesPublish']),
             new Route('POST', '/api/v1/admin/pages/{id}/unpublish', [$adminApi, 'pagesUnpublish']),
             new Route('POST', '/api/v1/admin/pages/{id}/revert', [$adminApi, 'pagesRevert']),
+            new Route('POST', '/api/v1/admin/pages/{id}/submit-review', [$adminApi, 'pagesSubmitReview']),
+            new Route('POST', '/api/v1/admin/pages/{id}/reject-review', [$adminApi, 'pagesRejectReview']),
+            new Route('POST', '/api/v1/admin/pages/{id}/schedule', [$adminApi, 'pagesSchedule']),
+            new Route('POST', '/api/v1/admin/pages/{id}/schedule-unpublish', [$adminApi, 'pagesScheduleUnpublish']),
             new Route('GET', '/api/v1/admin/media', [$adminApi, 'mediaIndex']),
             new Route('POST', '/api/v1/admin/media', [$adminApi, 'mediaCreate']),
+            // folders must precede the {id} routes below.
+            new Route('GET', '/api/v1/admin/media/folders', [$adminApi, 'mediaFoldersIndex']),
+            new Route('POST', '/api/v1/admin/media/folders', [$adminApi, 'mediaFoldersCreate']),
+            new Route('DELETE', '/api/v1/admin/media/folders/{id}', [$adminApi, 'mediaFoldersDelete']),
+            new Route('GET', '/api/v1/admin/media/{id}', [$adminApi, 'mediaShow']),
+            new Route('PATCH', '/api/v1/admin/media/{id}', [$adminApi, 'mediaUpdate']),
+            new Route('DELETE', '/api/v1/admin/media/{id}', [$adminApi, 'mediaDelete']),
+            new Route('GET', '/api/v1/admin/menus', [$adminApi, 'menusShow']),
+            new Route('PUT', '/api/v1/admin/menus', [$adminApi, 'menusReplace']),
+            new Route('GET', '/api/v1/admin/users', [$adminApi, 'usersIndex']),
+            new Route('GET', '/api/v1/admin/users/{id}', [$adminApi, 'usersShow']),
+            new Route('GET', '/api/v1/admin/invites', [$adminApi, 'invitesIndex']),
+            new Route('POST', '/api/v1/admin/invites', [$adminApi, 'invitesCreate']),
+            new Route('DELETE', '/api/v1/admin/invites/{id}', [$adminApi, 'invitesRevoke']),
             new Route('GET', '/api/v1/admin/tokens', [$adminApi, 'tokensIndex']),
             new Route('DELETE', '/api/v1/admin/tokens/{id}', [$adminApi, 'tokensRevoke']),
             new Route('GET', '/api/v1/admin/plugins', [$adminApi, 'pluginsIndex']),
@@ -655,12 +755,14 @@ return [
             new Route('GET', '/admin', $container->get(DashboardController::class)),
             new Route('GET', '/admin/ui-locale', [$container->get(UiLocaleAdminController::class), 'switch']),
             new Route('GET', '/admin/about', [$about, 'index']),
-            new Route('POST', '/admin/about/check-update', [$about, 'checkUpdate']),
             new Route('POST', '/admin/marketplace/refresh-updates', [$about, 'refreshUpdates']),
-            new Route('POST', '/admin/about/upgrade', [$about, 'upgrade']),
-            new Route('GET', '/admin/about/upgrade/status', [$about, 'upgradeStatus']),
-            new Route('POST', '/admin/about/upgrade/run', [$about, 'upgradeRun']),
             new Route('GET', '/admin/about/license', [$about, 'license']),
+            new Route('GET', '/admin/update', [$cmsUpdate, 'index']),
+            new Route('POST', '/admin/update/check', [$cmsUpdate, 'checkUpdate']),
+            new Route('POST', '/admin/update/run-catalog', [$cmsUpdate, 'upgrade']),
+            new Route('POST', '/admin/update/upload', [$cmsUpdate, 'upgradeUpload']),
+            new Route('GET', '/admin/update/status', [$cmsUpdate, 'upgradeStatus']),
+            new Route('POST', '/admin/update/run', [$cmsUpdate, 'upgradeRun']),
             new Route('GET', '/admin/mail', [$mailLog, 'index']),
             new Route('GET', '/admin/mail/{id}', [$mailLog, 'show']),
             new Route('GET', '/admin/logs', [$container->get(LogsAdminController::class), 'index']),

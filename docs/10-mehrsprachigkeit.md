@@ -107,6 +107,8 @@ Inhalte der Blöcke sind Redakteurssache. Framework-Strings nicht.
 | Theme | `themes/{name}/lang/{locale}.json` | `theme.footer.imprint` |
 | Plugin | `plugins/{vendor}/{name}/resources/lang/{locale}.json` | `{vendor}/{name}.form.submit` |
 
+Mitgelieferte **Admin-UI-Locales** (Stand): `de`, `en`, `fr`. Weitere Codes erscheinen im Umschalter automatisch, sobald eine passende `resources/lang/{code}.json` liegt (`Translator::discoverUiLocales`). Der Installer liest analog `resources/lang/install/*.json`. Inhalts-Locales der Site bleiben davon unabhängig (beliebige BCP-47-Codes über Einstellungen).
+
 Fallback-Kette: angeforderte Locale → Sprache ohne Region (`de-CH` → `de`) → Site-Default → `de` (Kern-Fallback).
 
 Platzhalter als `:name` (einfache Substitution in `Nexis\I18n\Translator`). Datums- und Zahlenformat über `IntlDateFormatter` / `NumberFormatter` in der Inhalts-Locale, wo genutzt.

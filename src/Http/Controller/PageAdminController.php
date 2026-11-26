@@ -18,6 +18,9 @@ use Nexis\Content\PageRepository;
 use Nexis\Content\PageStatus;
 use Nexis\Content\PageType;
 use Nexis\Content\TrashEntry;
+use Nexis\Event\EventDispatcher;
+use Nexis\Event\PageUpdated;
+use Nexis\Event\PageDeleted;
 use Nexis\Http\AdminContentLocale;
 use Nexis\Http\RequestInput;
 use Nexis\Http\ResponseFactory;
@@ -49,6 +52,7 @@ final class PageAdminController
         private AdminContentLocale $contentLocale,
         private AdminUi $ui,
         private LegalPagesSeeder $legalPages,
+        private EventDispatcher $events,
     ) {
     }
 
@@ -418,6 +422,15 @@ final class PageAdminController
             $page->parentId,
         );
         $this->pages->save($updated);
+        $this->events->dispatch(new PageUpdated(
+            $site->id,
+            $updated->id,
+            $updated->locale,
+            $updated->path,
+            $updated->title,
+            $updated->parentId,
+            $user->id,
+        ));
         $bodyText = RequestInput::string($request, 'body_text');
         $this->documents->applyLegacyBodyText($updated->id, $bodyText, $user->id);
         if ($wantsPublished) {
@@ -506,6 +519,15 @@ final class PageAdminController
             );
         }
         $this->cache->invalidateSite($site->id);
+        $this->events->dispatch(new PageDeleted(
+            $site->id,
+            $page->id,
+            $page->locale,
+            $page->path,
+            $page->title,
+            $user->id,
+            $deleted,
+        ));
 
         return $this->responses->redirect(
             $basePath . '/admin/pages?locale=' . rawurlencode($page->locale) . '&deleted=1',

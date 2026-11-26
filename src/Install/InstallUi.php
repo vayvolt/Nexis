@@ -7,11 +7,12 @@ namespace Nexis\Install;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Standalone DE/EN strings for the web installer (before full app boot).
+ * Standalone installer UI catalogues (`resources/lang/install/*.json`) before full app boot.
  */
 final class InstallUi
 {
-    private const LOCALES = ['de', 'en'];
+    /** @var list<string>|null */
+    private static ?array $locales = null;
 
     /** @var array<string, string> */
     private array $messages;
@@ -26,9 +27,50 @@ final class InstallUi
         $this->messages = $messages;
     }
 
+    /**
+     * @return list<string>
+     */
+    public static function supportedLocales(string $rootPath): array
+    {
+        if (self::$locales !== null) {
+            return self::$locales;
+        }
+        $dir = rtrim($rootPath, '\\/') . DIRECTORY_SEPARATOR . 'resources'
+            . DIRECTORY_SEPARATOR . 'lang' . DIRECTORY_SEPARATOR . 'install';
+        $found = [];
+        foreach (glob($dir . DIRECTORY_SEPARATOR . '*.json') ?: [] as $file) {
+            $code = basename((string) $file, '.json');
+            if (preg_match('/^[a-z]{2}(?:-[A-Za-z0-9]+)?$/', $code) === 1) {
+                $found[] = $code;
+            }
+        }
+        $found = array_values(array_unique($found));
+        usort(
+            $found,
+            static function (string $a, string $b): int {
+                $rank = static fn (string $c): int => match ($c) {
+                    'de' => 0,
+                    'en' => 1,
+                    default => 2,
+                };
+
+                return $rank($a) <=> $rank($b) ?: strcmp($a, $b);
+            },
+        );
+
+        return self::$locales = $found !== [] ? $found : ['de', 'en'];
+    }
+
+    /** @internal */
+    public static function resetSupportedLocalesForTests(): void
+    {
+        self::$locales = null;
+    }
+
     public static function forLocale(string $locale, string $rootPath): self
     {
-        if (!in_array($locale, self::LOCALES, true)) {
+        $allowed = self::supportedLocales($rootPath);
+        if (!in_array($locale, $allowed, true)) {
             $locale = 'de';
         }
         $path = rtrim($rootPath, '\\/') . DIRECTORY_SEPARATOR . 'resources'
@@ -54,11 +96,12 @@ final class InstallUi
     /**
      * Persist ?lang= in session (caller must have started the install session).
      */
-    public static function resolveLocale(ServerRequestInterface $request): string
+    public static function resolveLocale(ServerRequestInterface $request, string $rootPath = ''): string
     {
+        $allowed = $rootPath !== '' ? self::supportedLocales($rootPath) : ['de', 'en'];
         $query = $request->getQueryParams();
         $fromQuery = isset($query['lang']) ? strtolower(trim((string) $query['lang'])) : '';
-        if (in_array($fromQuery, self::LOCALES, true)) {
+        if (in_array($fromQuery, $allowed, true)) {
             $_SESSION['_nexis_install_lang'] = $fromQuery;
 
             return $fromQuery;
@@ -66,11 +109,11 @@ final class InstallUi
         $fromSession = isset($_SESSION['_nexis_install_lang'])
             ? strtolower((string) $_SESSION['_nexis_install_lang'])
             : '';
-        if (in_array($fromSession, self::LOCALES, true)) {
+        if (in_array($fromSession, $allowed, true)) {
             return $fromSession;
         }
 
-        return self::fromAcceptLanguage($request->getHeaderLine('Accept-Language'));
+        return self::fromAcceptLanguage($request->getHeaderLine('Accept-Language'), $allowed);
     }
 
     /**
@@ -86,7 +129,10 @@ final class InstallUi
         return $text;
     }
 
-    private static function fromAcceptLanguage(string $header): string
+    /**
+     * @param list<string> $allowed
+     */
+    private static function fromAcceptLanguage(string $header, array $allowed): string
     {
         if ($header === '') {
             return 'de';
@@ -105,7 +151,7 @@ final class InstallUi
                 $q = (float) $m[1];
             }
             $code = explode('-', $tag)[0];
-            if (!in_array($code, self::LOCALES, true)) {
+            if (!in_array($code, $allowed, true)) {
                 continue;
             }
             if ($q > $bestQ) {

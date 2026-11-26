@@ -14,7 +14,6 @@ use Nexis\Plugin\PluginSettings;
 use Nexis\Plugin\SettingsSchemaRegistry;
 use Nexis\Site\PdoSiteSettingsRepository;
 use Nexis\Site\SiteRepository;
-use Nexis\Support\Uuid;
 use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -357,23 +356,7 @@ final class RedirectsAdminController
         ?string $locale,
         int $code,
     ): void {
-        $stmt = $this->pdo->prepare(
-            'INSERT INTO plugin_nexis_redirects
-                (id, site_id, locale, from_path, to_url, status_code, created_at)
-             VALUES (:id, :site_id, :locale, :from_path, :to_url, :status_code, :created_at)
-             ON DUPLICATE KEY UPDATE
-                to_url = VALUES(to_url),
-                status_code = VALUES(status_code)',
-        );
-        $stmt->execute([
-            'id' => Uuid::v7(),
-            'site_id' => $siteId,
-            'locale' => $locale,
-            'from_path' => $from,
-            'to_url' => $to,
-            'status_code' => $code,
-            'created_at' => gmdate('Y-m-d H:i:s.v'),
-        ]);
+        (new RedirectStore($this->pdo))->upsert($siteId, $from, $to, $locale, $code);
     }
 
     private function updateRedirect(
@@ -384,28 +367,6 @@ final class RedirectsAdminController
         ?string $locale,
         int $code,
     ): void {
-        $stmt = $this->pdo->prepare(
-            'UPDATE plugin_nexis_redirects
-             SET locale = :locale, from_path = :from_path, to_url = :to_url, status_code = :status_code
-             WHERE id = :id AND site_id = :site_id',
-        );
-        $stmt->execute([
-            'id' => $id,
-            'site_id' => $siteId,
-            'locale' => $locale,
-            'from_path' => $from,
-            'to_url' => $to,
-            'status_code' => $code,
-        ]);
-        if ($stmt->rowCount() === 0) {
-            // No matching row, or values unchanged — verify ownership.
-            $check = $this->pdo->prepare(
-                'SELECT 1 FROM plugin_nexis_redirects WHERE id = :id AND site_id = :site_id LIMIT 1',
-            );
-            $check->execute(['id' => $id, 'site_id' => $siteId]);
-            if ($check->fetchColumn() === false) {
-                throw new \RuntimeException('Redirect not found');
-            }
-        }
+        (new RedirectStore($this->pdo))->update($siteId, $id, $from, $to, $locale, $code);
     }
 }

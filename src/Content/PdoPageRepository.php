@@ -32,6 +32,46 @@ final class PdoPageRepository implements PageRepository
         return is_array($row) ? $this->map($row) : null;
     }
 
+    public function findByIds(array $ids): array
+    {
+        $values = [];
+        foreach ($ids as $id) {
+            $value = $id instanceof PageId ? $id->value : trim((string) $id);
+            if ($value !== '') {
+                $values[$value] = $value;
+            }
+        }
+        if ($values === []) {
+            return [];
+        }
+
+        $values = array_values($values);
+        $placeholders = [];
+        $params = [];
+        foreach ($values as $i => $value) {
+            $key = 'id' . $i;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $value;
+        }
+
+        $stmt = $this->pdo->prepare(
+            $this->selectWithPublishMeta()
+            . ' WHERE p.id IN (' . implode(', ', $placeholders) . ') AND p.deleted_at IS NULL',
+        );
+        $stmt->execute($params);
+
+        $out = [];
+        while (($row = $stmt->fetch()) !== false) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $page = $this->map($row);
+            $out[$page->id->value] = $page;
+        }
+
+        return $out;
+    }
+
     public function findByPath(SiteId $siteId, string $locale, string $path): ?Page
     {
         $stmt = $this->pdo->prepare(

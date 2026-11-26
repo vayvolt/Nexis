@@ -1,0 +1,292 @@
+/* Shared theme motion tokens + opt-in effects (all public themes). */
+
+:root {
+  --nx-ease: cubic-bezier(0.2, 0.75, 0.2, 1);
+  --nx-anim-fast: 0.2s;
+  --nx-anim-primary: 0.35s;
+  --nx-anim-smooth: 0.55s;
+}
+
+html.nx-smooth-scroll {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.nx-smooth-scroll {
+    scroll-behavior: auto;
+  }
+}
+
+/* Sticky header scrolled chrome — themes may override. */
+.theme-header {
+  transition:
+    box-shadow var(--nx-anim-primary) var(--nx-ease),
+    background var(--nx-anim-primary) var(--nx-ease),
+    border-color var(--nx-anim-primary) var(--nx-ease),
+    backdrop-filter var(--nx-anim-primary) var(--nx-ease);
+}
+
+html[data-scrolled]:has(body[data-motion-scrolled="on"]) .theme-header {
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text, #1c1917) 10%, transparent);
+}
+
+/* 1 — Header glass / blur */
+.theme-shell[data-motion-header-glass="on"] .theme-header {
+  background: color-mix(in srgb, var(--color-surface-elevated, #fff) 78%, transparent);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+
+html[data-scrolled]:has(body[data-motion-header-glass="on"]) .theme-header {
+  background: color-mix(in srgb, var(--color-surface-elevated, #fff) 88%, transparent);
+}
+
+/* 2 — Nav underline (primary nav only; skip logo + locale switcher) */
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo),
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent {
+  position: relative;
+}
+
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo)::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.2rem;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--nx-anim-fast) var(--nx-ease);
+  pointer-events: none;
+}
+
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo):hover::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent:hover::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo)[aria-current="page"]::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo)[aria-current="true"]::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent[aria-current="page"]::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent[aria-current="true"]::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo).is-active::after,
+.theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent.is-active::after {
+  transform: scaleX(1);
+}
+
+/* Column / card hover lift (desktop). Skip marked subtrees. */
+@media (hover: hover) and (pointer: fine) {
+  .theme-shell[data-motion-hover="on"] .theme-main article .bk-columns > .bk-column:not([data-motion-skip]),
+  .theme-shell[data-motion-hover="on"] .theme-motion-lift {
+    transition:
+      transform var(--nx-anim-fast) var(--nx-ease),
+      box-shadow var(--nx-anim-fast) var(--nx-ease);
+  }
+
+  .theme-shell[data-motion-hover="on"] .theme-main article .bk-columns > .bk-column:not([data-motion-skip]):hover,
+  .theme-shell[data-motion-hover="on"] .theme-motion-lift:hover {
+    transform: translateY(-3px);
+  }
+
+  .theme-shell[data-motion-hover="on"] .bk-btn,
+  .theme-shell[data-motion-hover="on"] .theme-motion-btn {
+    transition:
+      transform var(--nx-anim-fast) var(--nx-ease),
+      box-shadow var(--nx-anim-fast) var(--nx-ease),
+      background var(--nx-anim-fast) var(--nx-ease),
+      color var(--nx-anim-fast) var(--nx-ease),
+      border-color var(--nx-anim-fast) var(--nx-ease);
+  }
+
+  .theme-shell[data-motion-hover="on"] .bk-btn:hover,
+  .theme-shell[data-motion-hover="on"] .theme-motion-btn:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* 3 — Hero entrance (class applied by JS or manually) */
+.theme-motion-hero {
+  animation: nx-clip-hero 1.15s var(--nx-ease) both;
+}
+
+.theme-motion-fade-in {
+  animation: nx-fade-in var(--nx-anim-smooth) var(--nx-ease) both;
+}
+
+.theme-motion-fade-in-late {
+  animation: nx-fade-in var(--nx-anim-smooth) var(--nx-ease) 0.85s both;
+}
+
+@keyframes nx-clip-hero {
+  from {
+    clip-path: inset(42% 38% 42% 38%);
+    opacity: 0.65;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes nx-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.65rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 7 — Reading progress */
+.theme-read-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60;
+  pointer-events: none;
+  background: var(--color-brand-primary, #1b4d3e);
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+/*
+ * Reveal footer: fixed footer behind a full-bleed content plane.
+ * Themes center a narrow .theme-main — override to width 100% and keep the
+ * reading measure via horizontal padding (same idea as ESPA).
+ */
+.theme-shell--footer-reveal {
+  background: var(--color-brand-primary, #1b4d3e);
+}
+
+.theme-shell--footer-reveal:not([data-motion-header-glass="on"]) .theme-header {
+  background: var(--color-surface-elevated, var(--color-surface, #fff));
+}
+
+.theme-shell--footer-reveal .theme-main {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+  box-sizing: border-box;
+  padding-left: max(1rem, calc(50% - (var(--layout-max, 48rem) / 2)));
+  padding-right: max(1rem, calc(50% - (var(--layout-max, 48rem) / 2)));
+  min-height: calc(100svh - 5.5rem);
+  background: var(--color-surface, #fff);
+  box-shadow: 0 16px 48px color-mix(in srgb, #000 22%, transparent);
+}
+
+.theme-shell--footer-reveal .theme-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  margin-top: 0;
+  border-top: 0;
+  background: var(--color-brand-primary, #1b4d3e);
+  color: color-mix(in srgb, #fff 84%, transparent);
+  padding-left: max(1rem, calc(50% - (var(--layout-max, 48rem) / 2)));
+  padding-right: max(1rem, calc(50% - (var(--layout-max, 48rem) / 2)));
+}
+
+.theme-shell--footer-reveal .theme-footer a {
+  color: inherit;
+}
+
+.theme-shell--footer-reveal .theme-footer a:hover {
+  color: #fff;
+}
+
+/* Opt-in back-to-top: body.theme-shell--back-top or data-theme-back-top="on" */
+.theme-back-top {
+  position: fixed;
+  right: 1.1rem;
+  /* --nx-back-top-clearance lifts the control above the in-flow / reveal footer */
+  bottom: calc(1.1rem + var(--nx-back-top-clearance, 0px));
+  z-index: 50;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  color: #fff;
+  background: var(--color-brand-primary, #1b4d3e);
+  box-shadow: 0 8px 20px color-mix(in srgb, #000 22%, transparent);
+  opacity: 0;
+  transform: translateY(0.5rem);
+  pointer-events: none;
+  transition:
+    opacity var(--nx-anim-primary) var(--nx-ease),
+    transform var(--nx-anim-primary) var(--nx-ease),
+    background var(--nx-anim-fast) var(--nx-ease),
+    bottom var(--nx-anim-primary) var(--nx-ease);
+}
+
+.theme-back-top::before {
+  content: "";
+  display: block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin: 0 auto;
+  border-left: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  transform: translateY(0.15rem) rotate(45deg);
+}
+
+.theme-back-top.is-visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.theme-back-top:hover {
+  filter: brightness(1.06);
+}
+
+/* Reveal footer uses brand fill — keep a contrasting circle (clearance via JS var) */
+.theme-shell--footer-reveal .theme-back-top {
+  background: var(--color-surface-elevated, #fff);
+  color: var(--color-brand-primary, #1b4d3e);
+  box-shadow:
+    0 8px 20px color-mix(in srgb, #000 18%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-brand-primary, #1b4d3e) 14%, transparent);
+}
+
+.theme-shell--footer-reveal .theme-back-top:hover {
+  filter: none;
+  background: color-mix(in srgb, var(--color-surface-elevated, #fff) 88%, var(--color-brand-primary, #1b4d3e));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-motion-hero,
+  .theme-motion-fade-in,
+  .theme-motion-fade-in-late,
+  .theme-back-top,
+  .theme-read-progress {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .theme-shell[data-motion-hover="on"] .theme-main article .bk-columns > .bk-column:hover,
+  .theme-shell[data-motion-hover="on"] .theme-motion-lift:hover,
+  .theme-shell[data-motion-hover="on"] .bk-btn:hover,
+  .theme-shell[data-motion-hover="on"] .theme-motion-btn:hover {
+    transform: none !important;
+  }
+
+  .theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) > a:not(.theme-nav-logo)::after,
+  .theme-shell[data-motion-nav-underline="on"] .theme-nav:not(.theme-nav--locales) .theme-nav-parent::after {
+    transition: none !important;
+  }
+
+  .theme-back-top.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+}

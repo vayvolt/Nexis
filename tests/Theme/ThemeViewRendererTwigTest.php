@@ -45,6 +45,8 @@ final class ThemeViewRendererTwigTest extends TestCase
             self::assertStringContainsString('rel="icon"', $html);
             self::assertStringContainsString('type="image/svg+xml"', $html);
             self::assertStringContainsString('href="' . $icon . '"', $html);
+            self::assertStringContainsString('/assets/core/theme-motion.css', $html);
+            self::assertStringContainsString('/assets/core/theme-motion.js', $html);
         } finally {
             @unlink($file);
             @rmdir($dir);

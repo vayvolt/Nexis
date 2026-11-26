@@ -27,20 +27,26 @@ $fieldMeta = [
 
     <div class="card">
         <h2><?php echo $e($t('admin.consent.banner')) ?></h2>
-        <label class="check-label" for="enabled">
-            <input id="enabled" type="checkbox" name="enabled" value="1" <?php echo !empty($enabled) ? 'checked' : '' ?>>
-            <span><?php echo $e($t('admin.consent.enabled')) ?></span>
-        </label>
-        <p class="muted" style="margin:.35rem 0 0"><?php echo $e($t('admin.consent.legal_hint')) ?></p>
-        <label for="privacy_url"><?php echo $e($t('admin.consent.privacy_url')) ?></label>
-        <input id="privacy_url" name="privacy_url" type="url" value="<?php echo $e($privacyUrl) ?>" placeholder="<?php echo $e($basePath) ?>/de/datenschutz">
-        <p class="muted" style="margin-top:.35rem"><?php echo $e($t('admin.consent.privacy_hint')) ?></p>
+        <div class="form-section">
+            <label class="check-label" for="enabled">
+                <input id="enabled" type="checkbox" name="enabled" value="1" <?php echo !empty($enabled) ? 'checked' : '' ?>>
+                <span><?php echo $e($t('admin.consent.enabled')) ?></span>
+            </label>
+            <p class="muted"><?php echo $e($t('admin.consent.legal_hint')) ?></p>
+            <div class="form-grid">
+                <div class="form-grid__full">
+                    <label for="privacy_url"><?php echo $e($t('admin.consent.privacy_url')) ?></label>
+                    <input id="privacy_url" name="privacy_url" type="url" value="<?php echo $e($privacyUrl) ?>" placeholder="<?php echo $e($basePath) ?>/de/datenschutz">
+                    <p class="muted"><?php echo $e($t('admin.consent.privacy_hint')) ?></p>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="card">
         <h2><?php echo $e($t('admin.consent.google')) ?></h2>
         <p class="muted"><?php echo $e($t('admin.consent.google_hint')) ?></p>
-        <div class="row">
+        <div class="form-grid form-grid--3">
             <div>
                 <label for="ga_measurement_id">GA4 Measurement ID</label>
                 <input id="ga_measurement_id" name="ga_measurement_id" value="<?php echo $e($gaId) ?>" placeholder="G-XXXXXXXXXX" autocomplete="off" spellcheck="false">
@@ -49,10 +55,12 @@ $fieldMeta = [
                 <label for="gtm_id">Google Tag Manager</label>
                 <input id="gtm_id" name="gtm_id" value="<?php echo $e($gtmId) ?>" placeholder="GTM-XXXXXXX" autocomplete="off" spellcheck="false">
             </div>
+            <div>
+                <label for="google_ads_id">Google Ads / Conversion ID</label>
+                <input id="google_ads_id" name="google_ads_id" value="<?php echo $e($adsId) ?>" placeholder="AW-XXXXXXXXX" autocomplete="off" spellcheck="false">
+            </div>
         </div>
-        <label for="google_ads_id">Google Ads / Conversion ID</label>
-        <input id="google_ads_id" name="google_ads_id" value="<?php echo $e($adsId) ?>" placeholder="AW-XXXXXXXXX" autocomplete="off" spellcheck="false">
-        <p class="muted" style="margin-top:.5rem"><?php echo $e($t('admin.consent.flow_hint')) ?></p>
+        <p class="muted"><?php echo $e($t('admin.consent.flow_hint')) ?></p>
     </div>
 
     <div class="card locale-tabs" data-locale-tabs>
@@ -87,15 +95,19 @@ $fieldMeta = [
                 <?php if (count($locales) === 1): ?>
                     <h3><?php echo $e($t('admin.locale.' . $code, [], $locale->label)) ?> <code><?php echo $e($code) ?></code></h3>
                 <?php endif; ?>
-                <?php foreach ($fieldMeta as $field => $meta): ?>
-                    <?php $value = $localeFields[$field][$code] ?? ''; ?>
-                    <label for="<?php echo $e($field . '-' . $code) ?>"><?php echo $e($meta['label']) ?></label>
-                    <?php if ($meta['type'] === 'textarea'): ?>
-                        <textarea id="<?php echo $e($field . '-' . $code) ?>" name="<?php echo $e($field) ?>[<?php echo $e($code) ?>]" rows="3"><?php echo $e($value) ?></textarea>
-                    <?php else: ?>
-                        <input id="<?php echo $e($field . '-' . $code) ?>" name="<?php echo $e($field) ?>[<?php echo $e($code) ?>]" value="<?php echo $e($value) ?>">
-                    <?php endif; ?>
-                <?php endforeach; ?>
+                <div class="form-grid form-grid--3">
+                    <?php foreach ($fieldMeta as $field => $meta): ?>
+                        <?php $value = $localeFields[$field][$code] ?? ''; ?>
+                        <div<?php echo $meta['type'] === 'textarea' ? ' class="form-grid__full"' : '' ?>>
+                            <label for="<?php echo $e($field . '-' . $code) ?>"><?php echo $e($meta['label']) ?></label>
+                            <?php if ($meta['type'] === 'textarea'): ?>
+                                <textarea id="<?php echo $e($field . '-' . $code) ?>" name="<?php echo $e($field) ?>[<?php echo $e($code) ?>]" rows="3"><?php echo $e($value) ?></textarea>
+                            <?php else: ?>
+                                <input id="<?php echo $e($field . '-' . $code) ?>" name="<?php echo $e($field) ?>[<?php echo $e($code) ?>]" value="<?php echo $e($value) ?>">
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
             </div>
         <?php endforeach; ?>
     </div>

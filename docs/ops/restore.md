@@ -48,16 +48,16 @@ Wenn „Datenbank leeren“ aktiv ist, legt der Installer **vor** dem Wipe ein B
 
 ### Im Admin (ohne Konsole)
 
-Unter **Über Nexis** (`/admin/about`), Recht `settings.manage`:
+Unter **Update** (`/admin/update`), Recht `settings.manage`:
 
-1. „Nach CMS-Update suchen“
-2. „Jetzt auf v… upgraden“ bestätigen
+1. **Katalog:** „Nach CMS-Update suchen“ → „Jetzt auf v… upgraden“ bestätigen  
+2. **ZIP-Upload:** offizielles CMS-ZIP wählen → „ZIP hochladen und updaten“ (ohne Katalog / Offline)
 
-Das Update startet im Hintergrund (Worker `bin/cms-upgrade.php`, Fallback im Browser-Request). Unter **Über Nexis** erscheint eine Schritt-für-Schritt-Anzeige (Wartungsmodus, Backup, Download, Entpacken, Snapshot, Dateien, Migration, Cache, Abschluss).
+Das Update startet im Hintergrund (Worker `bin/cms-upgrade.php`, Fallback im Browser-Request). Auf der Update-Seite erscheint eine Schritt-für-Schritt-Anzeige (Wartungsmodus, Backup, Paket bereitstellen, Entpacken, Snapshot, Dateien, Migration, Cache, Abschluss).
 
-Ablauf intern: Wartungsmodus → DB-Backup + Code-Snapshot der ersetzten Pfade → ZIP vom Katalog → Core-Dateien ersetzen (`.env`/`storage/` bleiben) → `Migrator` (nur bei Upgrade) → Cache leeren. Bei Fehler: Code aus Snapshot + DB aus Backup zurück; Wartungsmodus geht wieder aus, sofern der Rollback geklappt hat (sonst bleibt er an).
+Ablauf intern: Wartungsmodus → DB-Backup + Code-Snapshot der ersetzten Pfade → ZIP vom Katalog **oder** Upload → Core-Dateien ersetzen (`.env`/`storage/` bleiben) → `Migrator` (nur bei Upgrade) → Cache leeren. Bei Fehler: Code aus Snapshot + DB aus Backup zurück; Wartungsmodus geht wieder aus, sofern der Rollback geklappt hat (sonst bleibt er an).
 
-Ältere Katalog-Versionen können unter demselben Screen manuell gewählt werden (**Code-Downgrade**). Das Datenbankschema wird dabei nicht zurückgerollt.
+Ältere Katalog-Versionen können unter demselben Screen manuell gewählt werden (**Code-Downgrade**). Das Datenbankschema wird dabei nicht zurückgerollt. Ein ZIP-Upload mit älterer Version wirkt ebenso als Code-Downgrade.
 
 ### Manuell (ZIP + CLI)
 

@@ -11,6 +11,12 @@ interface MediaRepository
     public function findById(MediaId $id, SiteId $siteId): ?MediaAsset;
 
     /**
+     * @param list<MediaId|string> $ids
+     * @return array<string, MediaAsset> keyed by asset id value
+     */
+    public function findByIds(array $ids, SiteId $siteId): array;
+
+    /**
      * Admin typeahead: original name or alt text.
      *
      * @return list<MediaAsset>
@@ -58,6 +64,14 @@ interface MediaRepository
     public function variantsFor(MediaId $assetId): array;
 
     public function hasVariant(MediaId $assetId, string $handle): bool;
+
+    /**
+     * Asset ids that have the given variant handle (one query).
+     *
+     * @param list<MediaId|string> $assetIds
+     * @return array<string, true> keyed by asset id value
+     */
+    public function assetIdsHavingVariant(array $assetIds, string $handle): array;
 
     public function deleteVariants(MediaId $assetId): void;
 }

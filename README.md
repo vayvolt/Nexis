@@ -8,7 +8,7 @@ Eine Installation verwaltet **eine Website**. Themes, Branding und Plugins erwei
 
 English: [README.en.md](README.en.md)
 
-Aktuell **0.8.0**: Block-Builder, Admin-/Public-i18n (de/en), First-Party-Plugins, optionaler Plugin-/Theme-Marktplatz, **Content-Sync** Staging↔Production (ZIP + CLI), **SSO / OpenID Connect**, **Passkeys**, **Benutzer-Einladung**, **Papierkorb**, leichte **Seitenhierarchie**, Backups inkl. Restore-UI, einheitlicher Cron (CLI + Web), API-CORS, Rollen-Matrix, Launch-Härte (Legal-Seeds, Consent, A11y, Retention, DSAR-Export). Die REST-API (`/api/v1`) liest und schreibt den Kern (Website, Seiten, Übersetzungen, Builder-Dokument mit `If-Match`, Publish/Revert, Medien-Upload, Plugin-Status, Theme-Tokens, Block-Registry) inkl. API-Tokens.
+Aktuell **0.9.0** (Stabilisierung): Block-Builder, Admin-/Public-i18n (de/en/fr), Theme-Motion/Effekte, optional Redis (Page-Cache/Queue), First-Party-Plugins, optionaler Plugin-/Theme-Marktplatz, **Content-Sync** Staging↔Production (ZIP + CLI), **SSO / OpenID Connect**, **Passkeys**, **Benutzer-Einladung**, **Papierkorb**, leichte **Seitenhierarchie**, Backups inkl. Restore-UI, einheitlicher Cron (CLI + Web), API-CORS, Rollen-Matrix, Launch-Härte, **sanitisierte SVG-Uploads**. Die REST-API (`/api/v1`) ist **eingefroren bis 1.0** (Lesen/Schreiben: Website, Seiten, Übersetzungen, Builder-Dokument mit `If-Match`, Publish/Revert, Medien, Plugins, Theme-Tokens, Block-Registry) inkl. API-Tokens.
 
 ## Voraussetzungen
 
