@@ -31,8 +31,8 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
     private PDO $pdo;
     private WebhookDispatcher $dispatcher;
 
-    /** @var list<array<string, mixed>> */
-    private array $posted = [];
+    /** @var WebhookClient&object{posted: list<array<string, mixed>>} */
+    private WebhookClient $client;
 
     protected function setUp(): void
     {
@@ -70,11 +70,9 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
                 return new \DateTimeImmutable('2026-11-24 10:00:00.000', new \DateTimeZone('UTC'));
             }
         };
-        $client = new class ($this->posted) implements WebhookClient {
-            /** @param list<array<string, mixed>> $posted */
-            public function __construct(private array &$posted)
-            {
-            }
+        $this->client = new class implements WebhookClient {
+            /** @var list<array<string, mixed>> */
+            public array $posted = [];
 
             public function post(string $url, string $secret, array $body): int
             {
@@ -83,6 +81,7 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
                 return 200;
             }
         };
+        $client = $this->client;
         $queue = new class implements JobQueueStore {
             public function push(string $queue, array $payload, int $delaySeconds = 0): void
             {
@@ -155,7 +154,7 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
             'title' => 'About',
             'parent_id' => '0193f0a0-7c2a-7e11-9c00-5f3c1a9b0803',
             'actor_id' => '0193f0a0-7c2a-7e11-9c00-5f3c1a9b0804',
-        ]], $this->posted);
+        ]], $this->client->posted);
     }
 
     public function testMediaDeletedPayload(): void
@@ -175,7 +174,7 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
             'mime' => 'image/png',
             'disk_key' => 'site/2026/11/x.png',
             'original_name' => 'x.png',
-        ]], $this->posted);
+        ]], $this->client->posted);
     }
 
     public function testUserInvitedPayload(): void
@@ -195,7 +194,7 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
             'email' => 'new@example.test',
             'role' => 'editor',
             'actor_id' => '0193f0a0-7c2a-7e11-9c00-5f3c1a9b0804',
-        ]], $this->posted);
+        ]], $this->client->posted);
     }
 
     public function testUserRegisteredPayload(): void
@@ -211,7 +210,7 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
             'site_id' => self::SITE,
             'user_id' => '0193f0a0-7c2a-7e11-9c00-5f3c1a9b0806',
             'email' => 'reg@example.test',
-        ]], $this->posted);
+        ]], $this->client->posted);
     }
 
     public function testEndpointWithoutSubscriptionIsSkipped(): void
@@ -224,6 +223,6 @@ final class WebhookDispatcherDomainEventsTest extends TestCase
             'reg@example.test',
         ));
 
-        self::assertSame([], $this->posted);
+        self::assertSame([], $this->client->posted);
     }
 }

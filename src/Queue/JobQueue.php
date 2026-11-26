@@ -22,6 +22,8 @@ final class JobQueue
 
     /**
      * @return list<array{id: int, payload: array<string, mixed>, attempts: int}>
+     *
+     * @phpstan-impure
      */
     public function reserve(string $queue, int $limit = 10): array
     {
